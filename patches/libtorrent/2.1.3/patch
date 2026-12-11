@@ -1,0 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -991,6 +991,16 @@ if(webtorrent)
+         target_link_libraries(torrent-rasterbar PUBLIC datachannel-static)
+     endif()
+     target_compile_definitions(torrent-rasterbar PRIVATE BOOST_JSON_HEADER_ONLY)
++    if(Boost_VERSION_STRING VERSION_GREATER_EQUAL "1.93.0")
++        target_sources(torrent-rasterbar PRIVATE
++            "$ENV{BOOST_ROOT}/libs/charconv/src/from_chars.cpp"
++            "$ENV{BOOST_ROOT}/libs/charconv/src/to_chars.cpp"
++        )
++        target_compile_definitions(torrent-rasterbar PRIVATE
++            BOOST_CHARCONV_SOURCE
++            BOOST_CHARCONV_NO_LIB
++        )
++    endif()
+ endif()
