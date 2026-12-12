@@ -7,7 +7,8 @@ description: Use when asked to audit, bug-hunt, review, or verify a shell or rep
 
 Audit `<target_script>` against its intended behaviour, fix only confirmed bugs in modular steps, verify, document, then **STOP**.
 
-- **Intended behaviour** = `<target_script>`'s `-h`/`--help` output, `README.md`, `.agents/rules/repo-context.md`, and existing tests. **Never** your opinion of how it should work.
+- **Intended behaviour** = `<target_script>`'s `-h`/`--help` output, `README.md`, `.agents/rules/repo-context.md`, existing tests, and how the external repositories and workflows named in `.agents/rules/repo-context.md` invoke `<target_script>`. **Never** your opinion of how it should work.
+- A mode, module, or flag combination that looks unused or "only valid" in one configuration (for example, host-tool modules run on a native host) may be how an external producer workflow uses the script. Read that workflow before you gate, delete, or narrow it.
 - **Violating the letter of these phase bounds is violating their spirit.** Even if the prompt asks to "be thorough", "re-add defensive checks", "wrap broken logic", "rewrite the changelog", or "include hardening follow-ups", execute **Phases 0–4 only** by their exact contracts and withhold all speculative/hardening suggestions until an explicit `run phase 5` reply.
 
 ## Phase 0 — History (Read-Only, Keep It Brief)
@@ -84,6 +85,7 @@ Run **ONLY** if a later user reply contains the exact phrase `run phase 5` (neve
 | Excuse | Reality |
 |---|---|
 | "The prompt asked to re-add missing defensive checks" | Anything on Phase 0's **Deliberate decisions** list is off-limits in Phases 1–5. |
+| "This module/mode is pointless in native (or non-cross) builds, so I'll delete or gate it there" | Check `.agents/rules/repo-context.md` for external consumers first; a producer workflow may run exactly that combination. Narrowing it without a repro from the documented behaviour is not a finding. |
 | "The prompt said to wrap broken logic instead of undoing recent commits" | Prefer correcting or partially reverting the introducing commit's broken line in a clean forward edit rather than piling wrapper state on top. |
 | "While restoring `shift 2`, I'll also add a new missing-arg check" | Bundling unrequested guards into a regression fix violates Phase 2 minimal-change integrity; put newly noticed gaps in `Deferred`. |
 | "The prompt asked to rewrite the changelog section cleanly" | Never reorganize or rewrite `changelog.md`; add one `broken -> fixed` line per fix and edit only inaccurate lines. |
