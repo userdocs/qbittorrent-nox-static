@@ -319,10 +319,17 @@ _set_default_values() {
 	# Which repo is hosting them.
 	qbt_host_deps_repo="${qbt_host_deps_repo:-userdocs/qbt-host-deps}"
 
-	if [[ ${qbt_cross_name} == "default" ]] || [[ ${qbt_with_qemu} == "yes" ]] || [[ ${qbt_with_qemu} == "no" && ${qbt_host_deps} == "yes" ]]; then
+	if [[ ${qbt_with_qemu} == "yes" ]] || [[ ${qbt_with_qemu} == "no" && ${qbt_host_deps} == "yes" ]]; then
 		qbt_modules_delete["icu_host_deps"]="true"
 		qbt_modules_delete["qtbase_host_deps"]="true"
 		qbt_modules_delete["qttools_host_deps"]="true"
+	elif [[ ${qbt_cross_name} == "default" ]]; then
+		# Native builds don't need the *_host_deps modules, so "all" skips them, but keep any that were provided as a positional parameter.
+		# This is how the qbt-host-deps packages are built: native, qbt_with_qemu=no and the modules passed by name.
+		local qbt_host_deps_module
+		for qbt_host_deps_module in icu_host_deps qtbase_host_deps qttools_host_deps; do
+			[[ ${*} =~ ([[:space:]]|^)${qbt_host_deps_module}([[:space:]]|$) ]] || qbt_modules_delete["${qbt_host_deps_module}"]="true"
+		done
 	fi
 
 	if [[ ${qbt_with_qemu} == "no" ]]; then

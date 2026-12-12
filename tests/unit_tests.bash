@@ -695,6 +695,51 @@ printf '\n=== 3. Default Values, OS Info, Env Display & Build Directory Tests ==
 	)
 	load_counts
 
+	# The qbt-host-deps packages are built natively with qbt_with_qemu=no by naming the *_host_deps modules
+	(
+		load_lib "ubuntu" "resolute" "26.04" "amd64"
+		qbt_cross_name="default"
+		qbt_with_qemu="no"
+		_set_default_values qtbase_host_deps qttools_host_deps > /dev/null
+		assert_eq "native qbt_with_qemu=no positional qtbase_host_deps keeps qtbase_host_deps" "" "${qbt_modules_delete[qtbase_host_deps]:-}"
+		assert_eq "native qbt_with_qemu=no positional qttools_host_deps keeps qttools_host_deps" "" "${qbt_modules_delete[qttools_host_deps]:-}"
+		assert_eq "native qbt_with_qemu=no only keeps the host_deps modules provided" "true" "${qbt_modules_delete[icu_host_deps]:-}"
+		save_counts
+	)
+	load_counts
+
+	(
+		load_lib "ubuntu" "resolute" "26.04" "amd64"
+		qbt_cross_name="default"
+		qbt_with_qemu="no"
+		_set_default_values icu_host_deps > /dev/null
+		assert_eq "native qbt_with_qemu=no positional icu_host_deps keeps icu_host_deps" "" "${qbt_modules_delete[icu_host_deps]:-}"
+		assert_eq "native qbt_with_qemu=no positional icu_host_deps still deletes qtbase_host_deps" "true" "${qbt_modules_delete[qtbase_host_deps]:-}"
+		save_counts
+	)
+	load_counts
+
+	(
+		load_lib "ubuntu" "resolute" "26.04" "amd64"
+		qbt_cross_name="default"
+		qbt_with_qemu="yes"
+		_set_default_values qtbase_host_deps > /dev/null
+		assert_eq "native qbt_with_qemu=yes positional qtbase_host_deps is still deleted" "true" "${qbt_modules_delete[qtbase_host_deps]:-}"
+		save_counts
+	)
+	load_counts
+
+	(
+		load_lib "ubuntu" "resolute" "26.04" "amd64"
+		qbt_cross_name="default"
+		qbt_with_qemu="no"
+		qbt_host_deps="yes"
+		_set_default_values qtbase_host_deps > /dev/null
+		assert_eq "native qbt_host_deps=yes positional qtbase_host_deps is still deleted" "true" "${qbt_modules_delete[qtbase_host_deps]:-}"
+		save_counts
+	)
+	load_counts
+
 	(
 		load_lib "ubuntu" "resolute" "26.04" "amd64"
 		qbt_cross_name="aarch64"
@@ -1536,6 +1581,36 @@ printf '\n=== 7. Module Sorting & Validation (_sort_modules, _installation_modul
 		assert_dir_exists "_installation_modules creates PKG_CONFIG_PATH dir" "${PKG_CONFIG_PATH}"
 		assert_dir_exists "_installation_modules creates completed dir" "${qbt_install_dir}/completed"
 		assert_match "_installation_modules sets python_short_version" "${im_rc}" "${python_short_version}" '^[0-9]+\.[0-9]+$'
+		save_counts
+	)
+	load_counts
+
+	# Native qbt_with_qemu=no accepts the *_host_deps modules by name (qbt-host-deps packages) while "all" still skips them
+	(
+		qbt_modules_delete=()
+		qbt_cross_name="default"
+		qbt_with_qemu="no"
+		qbt_host_deps="no"
+		_set_default_values icu_host_deps qtbase_host_deps qttools_host_deps > /dev/null
+		qbt_modules_test=""
+		_installation_modules icu_host_deps qtbase_host_deps qttools_host_deps > /dev/null
+		im_rc=$?
+		assert_eq "native qbt_with_qemu=no accepts the *_host_deps modules by name" "" "${qbt_modules_test}"
+		assert_pass_eq "native qbt_with_qemu=no keeps the *_host_deps modules in the order given" "${im_rc}" "icu_host_deps qtbase_host_deps qttools_host_deps" "${qbt_modules_install_processed[*]}"
+		save_counts
+	)
+	load_counts
+
+	(
+		qbt_modules_delete=()
+		qbt_cross_name="default"
+		qbt_with_qemu="no"
+		qbt_host_deps="no"
+		_set_default_values all > /dev/null
+		qbt_modules_test=""
+		_installation_modules all > /dev/null
+		im_rc=$?
+		assert_not_contains "native qbt_with_qemu=no 'all' skips the *_host_deps modules" "${im_rc}" " ${qbt_modules_install_processed[*]} " "_host_deps"
 		save_counts
 	)
 	load_counts
