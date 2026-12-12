@@ -1,104 +1,97 @@
-### v2.2.6 - 28/11/2026
+### v2.2.7 - 12/12/2026
 
-Final-state audit of `qbt-nox-static.bash` (`v2.2.6`) and `tests/unit_tests.bash`.
+Final-state audit of `qbt-nox-static.bash` and `tests/unit_tests.bash` (completed 28/11/2026), released with the `*_host_deps` native build regression fix (`401553f`).
 
-### Security Fixes
+| #   | Severity | Finding                                                                                                                                                                                                                  | Status  |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| 1   | Critical | `_set_default_values` deleted the `*_host_deps` modules on every native build, blocking the native `qbt_with_qemu=no` builds `qbt-host-deps` uses to produce its packages                                                | Fixed   |
+| 2   | High     | `_resolve_path` resolves symlinks and non-existent tails; `_validate_path` matches `..` only as a path segment (`..`, `../*`, `*/../*`, `*/..`), so `foo..bar` stays valid                                               | Fixed   |
+| 3   | High     | `-cd <dir> rm` refuses `/`, `.`, `..`, `$HOME`, `$PWD`, the script directory, their ancestors and regular files, and exits `1` if removal fails                                                                          | Fixed   |
+| 4   | High     | `-cd <dir> rm` makes read-only cached subtrees writable before `rm -rf --`                                                                                                                                               | Fixed   |
+| 5   | High     | `_install_qbittorrent` wrote through a symlinked or non-regular destination binary with `cp -f` (as root under `sudo`); it now refuses them                                                                              | Fixed   |
+| 6   | High     | `_install_qbittorrent` elevates privileges only for absolute paths outside `$LOCAL_USER_HOME`                                                                                                                            | Fixed   |
+| 7   | High     | `_validate_github_repo` enforces `owner/repo` and rejects `.`/`..` segments (which `curl` collapses) in `-pr`, `qbt_patches_url`, the `Jamfile` fallback and `qbt_revision_url`                                          | Fixed   |
+| 8   | High     | `_git <url> -t <ref>` places `--` before `<url>`, rejects leading `-`, whitespace, control chars and globs including `\` (`-lt 'v1\.0'`), and matches exact heads/tags only                                              | Fixed   |
+| 9   | High     | `.qbt_env` loading, `_write_qbt_env_template`, `_cache_dirs_qbt_env_copy`, `_tee`, `_apply_patches`, `_download_file`, `_multi_arch` and `.active-toolchain-info` reject symlinks (`-L`) and non-regular targets         | Fixed   |
+| 10  | High     | `_write_qbt_env_template` escapes `\`, `"`, `$` and `` ` `` in pure Bash and stages via `mktemp` + `mv -f --`, so quotes, dollars and newlines round-trip literally and never execute when `.qbt_env` is sourced         | Fixed   |
+| 11  | High     | Source, toolchain, `Jamfile` and remote patch downloads stage to temp files and move only non-empty results into place; source/toolchain `.tmp` paths are unlinked first so a planted symlink is never written through   | Fixed   |
+| 12  | High     | Download URLs must be `https?://` and names plain filenames; external commands pass `--` and untrusted strings format via `%s`                                                                                           | Fixed   |
+| 13  | High     | `get_os_info` sources `/etc/os-release` in a `set +u` subshell without leaking variables or failing on unset keys                                                                                                        | Fixed   |
+| 14  | Medium   | All four top-level execution blocks are guarded by `[[ ${BASH_SOURCE[0]} == "${0}" ]]` with `declare -gA` maps, `local` helper state and no top-level `readonly`                                                         | Fixed   |
+| 15  | Medium   | `bash -ec` double-sourcing exits `0` and preserves `PWD`, `IFS` and `LC_ALL`                                                                                                                                             | Fixed   |
+| 16  | Medium   | `_custom_flags` adds `-B${lib_dir}` on static Debian/Ubuntu builds (except `glibc` and `*_host_deps`) and omits `-fno-plt` for `glibc`; `_custom_flags_reset` resets `LDFLAGS`                                           | Fixed   |
+| 17  | Medium   | `_check_dependencies` requires `Status: install ok installed` from `dpkg -s`, which exits `0` on removed `deinstall ok config-files` packages                                                                            | Fixed   |
+| 18  | Medium   | `_check_dependencies` allows unprivileged runs when all dependencies are already installed                                                                                                                               | Fixed   |
+| 19  | Medium   | `*_host_deps` builds (`qbt_with_qemu=no`) use host `/usr/bin/gcc` and LTO wrappers with `-I`/`-L` scoped to `${qbt_host_deps_path}/{include,lib}`                                                                        | Fixed   |
+| 20  | Medium   | `*_host_deps` strip `_host_deps` for patches, the ICU `sub_dir` and cleanup                                                                                                                                              | Fixed   |
+| 21  | Medium   | Native `all` skips the `*_host_deps` modules but keeps any passed by name (the `qbt-host-deps` build path)                                                                                                               | Updated |
+| 22  | Medium   | `-o`/`-si` reject cross targets in any order, and `_multi_arch` resets `skip_toolchain_extract` per call                                                                                                                 | Fixed   |
+| 23  | Medium   | `_apply_patch` runs `patch -p1 --batch --forward --dry-run` before applying (`--no-backup-if-mismatch -r -`) for clean rollback                                                                                          | Fixed   |
+| 24  | Medium   | `_process_local_patches` strips `\r`, matches markers via `grep -Fxq --`, records identical `cmp -s` URLs, ensures trailing newlines and namespaces multi-repo collisions                                                | Fixed   |
+| 25  | Medium   | `_download_file` and `_multi_arch` preserve prior cached archives on failed downloads                                                                                                                                    | Fixed   |
+| 26  | Medium   | A patch dir holding only a `Jamfile` now forces a clean clone/extract like other patch files                                                                                                                             | Fixed   |
+| 27  | Medium   | `-cd <dir> bs` copies cached repos and updates shallow branches via `git fetch --force --depth=1` + `checkout -f -B <branch> FETCH_HEAD`                                                                                 | Fixed   |
+| 28  | Medium   | `-cd <dir> bs` updated the superproject `HEAD` but left `boost`, `libtorrent` and `qttools` submodules at old commits; it now fetches with `--no-recurse-submodules` and runs `git submodule update` after `checkout -f` | Fixed   |
+| 29  | Medium   | `_apply_patches bootstrap` preserves `qbt_modules_install[all]` so `-bs-p all` and `-bs-a all` succeed; deferred bootstrap flags run after `_error_tag`                                                                  | Fixed   |
+| 30  | Medium   | `_multi_arch` and `_zlib` omitted CMake cross-toolchain and LTO archiver flags for `zlib-ng`; `_multi_arch` now populates `multi_zlib` and `_zlib` passes `"${multi_zlib[@]}"` to `cmake`                                | Fixed   |
+| 31  | Medium   | `_cache_dirs` switched `qbt_host_deps` release archives (`*-host-deps`) to `folder` mode and failed in `_git`; they stay in `file` mode for `-cd` bootstrap and builds                                                   | Fixed   |
+| 32  | Medium   | `_set_default_values` deleted `build-essential`/`build-base` when `qbt_host_deps=yes` on native builds; this deletion is now scoped to cross builds (`qbt_cross_name != "default"`)                                      | Fixed   |
+| 33  | Low      | `qbt_qt_version=5` keeps `qmake` unless `-c` is passed on the CLI; non-numeric `-lt`/`-qtt` branches preserve numeric defaults                                                                                           | Fixed   |
+| 34  | Low      | `_tee` skips empty `mkdir` on `/file` paths                                                                                                                                                                              | Fixed   |
+| 35  | Low      | `_semantic_version` orders dash prereleases in pure Bash; `jq` validates JSON container types; builders verify steps via `_post_command`/`_cmd`                                                                          | Fixed   |
+| 36  | Info     | `tests/unit_tests.bash` sources `qbt-nox-static.bash` directly via its `${BASH_SOURCE[0]}` guard                                                                                                                         | Added   |
+| 37  | Info     | `assert_pass_eq`, `assert_contains`, `assert_not_contains`, `assert_match`, `assert_fail_contains` and `assert_fail_not_contains` enforce the real captured exit code in the same invocation                             | Added   |
+| 38  | Info     | Offline unit suite: 18 sections, `975` assertions on Ubuntu and `974` on `alpine:edge` BusyBox without `coreutils` (`ci-unit-tests.yml`)                                                                                 | Added   |
+| 39  | Info     | Unit coverage: OS/arch matrices, C++14–C++23 resolution, `_semantic_version`, `dpkg` `rc`-state, `install_test` and unprivileged dependency gating, symlink/path/repo/ref guards                                         | Added   |
+| 40  | Info     | Unit coverage: escaped `.qbt_env` round-trips and key/value parity with `_print_env`, dry-run patches, `-cd <dir>` cache consumption/drift/rollback lifecycles and shallow branch updates                                | Added   |
+| 41  | Info     | Unit coverage: all 24 mocked module builds, `bash -ec`/`bash -eu` sourcing invariants and CLI/help/`ctest` contracts                                                                                                     | Added   |
+| 42  | Info     | Unit tests for native `*_host_deps` modules passed by name and native `all` skipping them                                                                                                                                | Added   |
+| 43  | Info     | `tests/live_sdu_tests.bash` (`ci-live-sdu.yml`, path-scoped + weekly schedule) validates real `-sdu` tag/version resolution on Ubuntu (`11` modules) and Alpine (`10` modules)                                           | Added   |
+| 44  | Info     | `tests/live_sdu_tests.bash` HTTP-probes all `37` unique archive, `qbt-workflow-files`, toolchain and `qbt-host-deps` URLs                                                                                                | Added   |
+| 45  | Info     | `tests/smoke_build_tests.bash` (`ci-smoke-build.yml`) runs end-to-end `bootstrap_deps`, `-bs-a`, `-cd` cache builds, native `-si` `zlib` and cross `-ma` `zlib`/`zlib-ng` builds                                         | Added   |
+| 46  | Info     | Smoke cross builds use `mold` + LTO + CMake/Ninja/Graphviz and check ELF `Machine:` and `.gnu.lto_` output in ephemeral `alpine:edge` and `ubuntu:resolute` containers                                                   | Added   |
 
-- **Path canonicalization & segment-exact traversal checks**: `_resolve_path` resolves symlinks and
-  non-existent tails while `_validate_path` matches `..` strictly as path segments (`..`, `../*`,
-  `*/../*`, `*/..`), preserving valid names like `foo..bar` while blocking directory traversal.
-- **Safe `-cd <dir> rm` & `_install_qbittorrent` guards**: `-cd <dir> rm` refuses `/`, `.`, `..`, `$HOME`,
-  `$PWD`, the script directory, their ancestors, and regular files, makes read-only cached subtrees writable
-  before `rm -rf --`, and exits `1` if removal fails; `_install_qbittorrent` refuses a symlinked or
-  non-regular destination binary (`cp -f` otherwise writes through it, as root under `sudo`) and elevates
-  privileges only for absolute paths outside `$LOCAL_USER_HOME`.
-- **GitHub repository & exact git ref validation**: `_validate_github_repo` enforces `owner/repo` and
-  rejects `.` and `..` segments (which `curl` collapses) across `-pr`, `qbt_patches_url`, the `Jamfile`
-  fallback, and `qbt_revision_url`; `_git <url> -t <ref>` places `--` before `<url>` and rejects leading
-  `-`, whitespace, control chars, and globs including `\` (`-lt 'v1\.0'`), matching exact heads/tags only.
-- **Symlink, non-regular file & escaped `.qbt_env` writes**: `.qbt_env` loading, `_write_qbt_env_template`,
-  `_cache_dirs_qbt_env_copy`, `_tee`, `_apply_patches`, `_download_file`, `_multi_arch`, and
-  `.active-toolchain-info` reject symlinks (`-L`) and non-regular targets; `_write_qbt_env_template`
-  serializes keys in pure Bash (escaping `\`, `"`, `$`, `` ` ``) and stages via `mktemp` + `mv -f --`, so
-  quotes, dollars, and newlines round-trip literally and never execute commands when `.qbt_env` is sourced.
-- **Staged downloads, option terminators & subshell OS probing**: Source, toolchain, `Jamfile`, and remote
-  patch downloads stage to temp files and move only non-empty results into place (source/toolchain `.tmp`
-  paths are unlinked first so a planted symlink is never written through; URLs must be `https?://` and names
-  plain filenames); external commands pass `--`, untrusted strings format via `%s`, and `get_os_info`
-  sources `/etc/os-release` in a `set +u` subshell without leaking variables or failing on unset keys.
+### v2.2.6 - 15/11/2026
 
-### Bug & Regression Fixes
-
-- **Sourcing safety & variable scope hygiene**: All four top-level execution blocks are guarded by
-  `[[ ${BASH_SOURCE[0]} == "${0}" ]]` with `declare -gA` maps, `local` helper state, and no top-level
-  `readonly` declarations so `bash -ec` double-sourcing exits `0` and preserves `PWD`, `IFS`, and `LC_ALL`.
-- **Debian/Ubuntu static CRT, RISC-V `glibc` & `dpkg` status**: `_custom_flags` adds `-B${lib_dir}` on
-  static Debian/Ubuntu builds (except `glibc` and `*_host_deps`), omits `-fno-plt` for `glibc`, and resets
-  `LDFLAGS` in `_custom_flags_reset`; `_check_dependencies` requires `Status: install ok installed` from
-  `dpkg -s` (which exits `0` on removed `deinstall ok config-files` packages) and allows unprivileged runs
-  when all dependencies are already installed.
-- **Host-deps isolation & cross-build guards**: `*_host_deps` builds (`qbt_with_qemu=no`) use host
-  `/usr/bin/gcc` and LTO wrappers scoped to `${qbt_host_deps_path}/{include,lib}`, strip `_host_deps` for
-  patches/ICU/cleanup, and are deleted on native builds after checking positional `icu`/`icu_host_deps`;
-  `-o`/`-si` reject cross targets in any order, and `_multi_arch` resets `skip_toolchain_extract` per call.
-- **Rollback-safe patches, archives & shallow git caches**: `_apply_patch` runs
-  `patch -p1 --batch --forward --dry-run` before applying (`--no-backup-if-mismatch -r -`) for clean
-  rollback; `_process_local_patches` strips `\r`, matches markers via `grep -Fxq --`, records identical
-  `cmp -s` URLs, ensures trailing newlines, and namespaces multi-repo collisions; `_download_file` and
-  `_multi_arch` preserve prior cached archives on failed downloads; a patch dir holding only a `Jamfile` now
-  forces a clean clone/extract like other patch files; `-cd <dir> bs` copies cached repos and
-  updates shallow branches via `git fetch --force --depth=1` + `checkout -f -B <branch> FETCH_HEAD`.
-- **Bootstrap, CLI precedence, JSON & builders**: `_apply_patches bootstrap` preserves
-  `qbt_modules_install[all]` so `-bs-p all` and `-bs-a all` succeed; deferred bootstrap flags run after
-  `_error_tag`; `_tee` skips empty `mkdir` on `/file` paths; `qbt_qt_version=5` keeps `qmake` unless `-c` is
-  passed on the CLI; non-numeric `-lt`/`-qtt` branches preserve numeric defaults; `_semantic_version` orders
-  dash prereleases in pure Bash; `jq` validates JSON container types; and builders verify steps via
-  `_post_command`/`_cmd`.
-- `_download_folder` `-cd <dir> bs` updated superproject `HEAD` while leaving submodules at old commits -> fetches with `--no-recurse-submodules` and runs `git submodule update` after `checkout -f` so `boost`, `libtorrent`, and `qttools` submodules match the target ref.
-- `_multi_arch` and `_zlib` omitted CMake cross-toolchain and LTO archiver flags for `zlib-ng` -> populates `multi_zlib` in `_multi_arch` and passes `"${multi_zlib[@]}"` to `cmake` in `_zlib`.
-- `_cache_dirs` switched `qbt_host_deps` release archives (`*-host-deps`) to `folder` mode and failed in `_git` -> keeps `*-host-deps` packages in `file` mode during `-cd` cache bootstrap and builds.
-- `_set_default_values` deleted `build-essential` and `build-base` when `qbt_host_deps=yes` on native builds -> scopes host compiler package deletion strictly to cross builds (`qbt_cross_name != "default"`).
-
-### Unit, Live `-sdu` & Smoke Build Suites
-
-- **Direct sourcing & non-vacuous assertions**: `tests/unit_tests.bash` sources `qbt-nox-static.bash` directly via its `${BASH_SOURCE[0]}` guard and enforces expected exit codes inside every output helper (`assert_pass_eq`, `assert_contains`, `assert_not_contains`, `assert_match`, `assert_fail_contains`, `assert_fail_not_contains`) in single invocations with real captured statuses.
-- **Self-contained 975-assertion offline suite (+ Alpine BusyBox CI)**: 18 isolated sections run on both Ubuntu (`975` assertions) and minimal `alpine:edge` BusyBox userland without `coreutils` (`974` assertions) in `ci-unit-tests.yml`, covering OS/arch matrices, C++14–C++23 resolution, `_semantic_version`, `dpkg` `rc`-state, `install_test`, and unprivileged dependency gating, symlink/path/repo/ref guards, escaped `.qbt_env` round-trips and key/value parity with `_print_env`, dry-run patch and `-cd <dir>` cache consumption/drift/rollback lifecycles, shallow branch updates, all 24 mocked module builds, `bash -ec`/`bash -eu` sourcing invariants, and CLI/help/`ctest` contracts.
-- **Live `-sdu` tag/URL verifier & 1-module container smoke builds**: `tests/live_sdu_tests.bash` (`ci-live-sdu.yml`, path-scoped + weekly schedule) validates real `-sdu` tag/version resolution across Ubuntu (`11` modules) and Alpine (`10` modules) and HTTP-probes all `37` unique archive, `qbt-workflow-files`, toolchain, and `qbt-host-deps` URLs; `tests/smoke_build_tests.bash` (`ci-smoke-build.yml`) verifies end-to-end `bootstrap_deps`, `-bs-a`, `-cd` cache builds, native `-si` `zlib`, and cross `-ma` `zlib`/`zlib-ng` (`mold` + LTO + CMake/Ninja/Graphviz) ELF `Machine:` and `.gnu.lto_` outputs in ephemeral `alpine:edge` and `ubuntu:resolute` containers.
+| #   | Severity | Finding                                                                                      | Status  |
+| --- | -------- | -------------------------------------------------------------------------------------------- | ------- |
+| 1   | Medium   | A custom patch gives libtorrent `RC_1_2` current Boost (`1.92.0`) and OpenSSL (`v4`) support | Added   |
+| 2   | Medium   | libtorrent `1.2` combinations no longer force Boost `1.86.0`                                 | Updated |
 
 ### v2.2.5 - 23/04/2026
 
-| #   | Severity | Finding                                                                                                 | Status  |
-| --- | -------- | ------------------------------------------------------------------------------------------------------- | ------- |
-| 1   | Medium   | Added Debian/Ubuntu `/usr/bin` toolchain support alongside Alpine `qbt_mcm_dir` via `qbt_cross_tool_dir`| Added   |
-| 2   | Medium   | Refactored `cxx_version_map` to `_resolve_app_cxx_val` utilizing Bash 4.3 namerefs for cleaner checks   | Updated |
-| 3   | Medium   | Deployed dynamic GCC LTO wrappers (`gcc-ar`, `gcc-nm`, `gcc-ranlib`) for cross and native targets       | Added   |
-| 4   | Medium   | Expanded `mold` linker dependency triggers across Alpine natively and Debian/Ubuntu                     | Updated |
-| 5   | Medium   | Updated `qbt_workflow_versions` logic with robust `jq` and `sed` fallback URL parsers                   | Updated |
-| 6   | Low      | Cleaned up deprecated patch files (`openssl3_linux.patch`, `api.diff`) mapping to upstream URLs         | Fixed   |
-| 7   | Medium   | Added `-ot`/`--openssl-tag` flag and `qbt_openssl_tag` to allow custom OpenSSL versions and `lts` handling| Added   |
+| #   | Severity | Finding                                                                                                    | Status  |
+| --- | -------- | ---------------------------------------------------------------------------------------------------------- | ------- |
+| 1   | Medium   | Added Debian/Ubuntu `/usr/bin` toolchain support alongside Alpine `qbt_mcm_dir` via `qbt_cross_tool_dir`   | Added   |
+| 2   | Medium   | Refactored `cxx_version_map` to `_resolve_app_cxx_val` utilizing Bash 4.3 namerefs for cleaner checks      | Updated |
+| 3   | Medium   | Deployed dynamic GCC LTO wrappers (`gcc-ar`, `gcc-nm`, `gcc-ranlib`) for cross and native targets          | Added   |
+| 4   | Medium   | Expanded `mold` linker dependency triggers across Alpine natively and Debian/Ubuntu                        | Updated |
+| 5   | Medium   | Updated `qbt_workflow_versions` logic with robust `jq` and `sed` fallback URL parsers                      | Updated |
+| 6   | Low      | Cleaned up deprecated patch files (`openssl3_linux.patch`, `api.diff`) mapping to upstream URLs            | Fixed   |
+| 7   | Medium   | Added `-ot`/`--openssl-tag` flag and `qbt_openssl_tag` to allow custom OpenSSL versions and `lts` handling | Added   |
 
 ### v2.2.4 - 29/03/2026
 
-| #   | Severity | Finding                                                                                                 | Status  |
-| --- | -------- | ------------------------------------------------------------------------------------------------------- | ------- |
-| 1   | High     | Missing branch name validation for patch repos could allow command injection via malformed URLs         | Fixed   |
-| 2   | Medium   | C++ standard configuration dynamically resolved with Floor/Ceiling limits (`_set_cxx_standard`)         | Added   |
-| 3   | Medium   | `_apply_patches` only permitted single `url` files; now sequentially loops multiple patch lines         | Fixed   |
-| 4   | Medium   | Unhandled iteration over multiple remote repositories assigned in `qbt_patches_url`                     | Fixed   |
-| 5   | Medium   | `_semantic_version` `master`/`latest` tags did not resolve accurately against highest C++ floors        | Fixed   |
-| 6   | Medium   | Libtorrent CMake configuration triggers deprecation issues and missed `webtorrent=ON` for v2.1+         | Fixed   |
-| 7   | Medium   | `iconv` retention logic bypassed reliable checks and incorrectly peristed on some non-v1 setups         | Fixed   |
-| 8   | Low      | `python-numpy` and `python-numpy-dev` package inclusion caused resolution conflicts                     | Fixed   |
-| 9   | Low      | Libtorrent `version_str` fallback in `version.hpp` not parsed when missing `LIBTORRENT_VERSION`         | Fixed   |
-| 10  | Info     | OS max capability capping limits introduced to cleanly prevent incompatible `c++` compilations          | Added   |
-| 11  | Info     | `-std=c++${qbt_standard}` format dynamically merged into `CXXFLAGS`/`QMAKE_CXXFLAGS` internally         | Updated |
-| 12  | High     | `cxx_os_cap` fallback for unlisted OS defaulted to `23` instead of `17` circumventing compiler safety   | Fixed   |
-| 13  | High     | ABI Mismatch Check added to strictly prevent mixing `c++14` targeted projects with `c++17`              | Added   |
-| 14  | Medium   | `_set_cxx_standard` resolved lowest requirement instead of intersecting highest safe capable standard   | Fixed   |
-| 15  | Low      | `_download` Shellcheck `SC2015` warnings related to unsafe short-circuit evaluation logic               | Fixed   |
-| 16  | Low      | GitHub API JSON parsing in `_download_directory_contents` made robust against `null` types              | Fixed   |
-| 17  | Medium   | Manual `Jamfile` overrides correctly preserved during external patch directory synchronization          | Fixed   |
-| 18  | Medium   | Temporary patch files in `_process_local_patches` processed safely to avoid duplicate merge conflicts   | Fixed   |
+| #   | Severity | Finding                                                                                               | Status  |
+| --- | -------- | ----------------------------------------------------------------------------------------------------- | ------- |
+| 1   | High     | Missing branch name validation for patch repos could allow command injection via malformed URLs       | Fixed   |
+| 2   | Medium   | C++ standard configuration dynamically resolved with Floor/Ceiling limits (`_set_cxx_standard`)       | Added   |
+| 3   | Medium   | `_apply_patches` only permitted single `url` files; now sequentially loops multiple patch lines       | Fixed   |
+| 4   | Medium   | Unhandled iteration over multiple remote repositories assigned in `qbt_patches_url`                   | Fixed   |
+| 5   | Medium   | `_semantic_version` `master`/`latest` tags did not resolve accurately against highest C++ floors      | Fixed   |
+| 6   | Medium   | Libtorrent CMake configuration triggers deprecation issues and missed `webtorrent=ON` for v2.1+       | Fixed   |
+| 7   | Medium   | `iconv` retention logic bypassed reliable checks and incorrectly peristed on some non-v1 setups       | Fixed   |
+| 8   | Low      | `python-numpy` and `python-numpy-dev` package inclusion caused resolution conflicts                   | Fixed   |
+| 9   | Low      | Libtorrent `version_str` fallback in `version.hpp` not parsed when missing `LIBTORRENT_VERSION`       | Fixed   |
+| 10  | Info     | OS max capability capping limits introduced to cleanly prevent incompatible `c++` compilations        | Added   |
+| 11  | Info     | `-std=c++${qbt_standard}` format dynamically merged into `CXXFLAGS`/`QMAKE_CXXFLAGS` internally       | Updated |
+| 12  | High     | `cxx_os_cap` fallback for unlisted OS defaulted to `23` instead of `17` circumventing compiler safety | Fixed   |
+| 13  | High     | ABI Mismatch Check added to strictly prevent mixing `c++14` targeted projects with `c++17`            | Added   |
+| 14  | Medium   | `_set_cxx_standard` resolved lowest requirement instead of intersecting highest safe capable standard | Fixed   |
+| 15  | Low      | `_download` Shellcheck `SC2015` warnings related to unsafe short-circuit evaluation logic             | Fixed   |
+| 16  | Low      | GitHub API JSON parsing in `_download_directory_contents` made robust against `null` types            | Fixed   |
+| 17  | Medium   | Manual `Jamfile` overrides correctly preserved during external patch directory synchronization        | Fixed   |
+| 18  | Medium   | Temporary patch files in `_process_local_patches` processed safely to avoid duplicate merge conflicts | Fixed   |
 
 ### v2.2.3 - 21/03/2026
 
@@ -139,7 +132,7 @@ No breaking changes. Some work towards Libtorrent RC_2_1 support but mostly bugs
 | 31  | Low      | `sub_dir` global variable leaks between modules if bootstrap does not unset it                          | Fixed  |
 | 32  | Low      | `_boost` runs `sed -i` on `build.sh` without checking file exists or pattern matches                    | Fixed  |
 | 33  | Low      | `_cache_dirs_qbt_env` calls `exit 1` from inside download hot path — confusing failure context          | Fixed  |
-| 34  | Low      | `_download_directory_contents` grep-based JSON parsing fragile against API format changes               | Fixed   |
+| 34  | Low      | `_download_directory_contents` grep-based JSON parsing fragile against API format changes               | Fixed  |
 | 35  | Low      | `_fix_multiarch_static_links` ignores its argument, uses global `qbt_cross_host` directly               | Fixed  |
 | 36  | Low      | `_icu_host_deps` second `make` call uses `_tee` without `-a` — overwrites configure log                 | Fixed  |
 | 37  | Low      | `_installation_modules` regex over `${!qbt_modules_install[*]}` fragile with non-default IFS            | Open   |
@@ -176,8 +169,8 @@ No breaking changes. Some work towards Libtorrent RC_2_1 support but mostly bugs
 | 68  | Medium   | Qt tag filtering `sub("(.*)(-a\|-b\|-r)", "")` mangles pre-release tags instead of filtering them       | Fixed  |
 | 69  | Medium   | `qbt_dl_folder_path` collapses to install dir on corrupt archive (carried from v1)                      | Fixed  |
 | 70  | Medium   | fix qt apps multiarch command for qbt_host_deps                                                         | Fixed  |
-| 70  | Medium   | fix tag generation with libtorrent when using master branch                                             | Fixed  |
-| 71  | Medium   | script version function check will compare its sha256sum against the github hosted one                  | Added  |
+| 71  | Medium   | fix tag generation with libtorrent when using master branch                                             | Fixed  |
+| 72  | Medium   | script version function check will compare its sha256sum against the github hosted one                  | Added  |
 
 ### v2.2.2 - 30/08/2025
 
@@ -198,11 +191,11 @@ fixed:
 updated:
 
 - apply patches function is more capable now.
-  - source folder has top priority
-  - local patch files has next priority
-  - you can now have multiple patch/diff files in the dir as well as a url file.
-  - They will be merged into a single file called `patch` and applied.
-  - remote that third priority and will mirror the remote to the local dir when it is treated as a local patch files.
+    - source folder has top priority
+    - local patch files has next priority
+    - you can now have multiple patch/diff files in the dir as well as a url file.
+    - They will be merged into a single file called `patch` and applied.
+    - remote that third priority and will mirror the remote to the local dir when it is treated as a local patch files.
 - Download file and folder functions tweaked.
 - Set -a removed.
 
@@ -238,9 +231,9 @@ ___
 
 - Added the choice of [zlib](https://github.com/madler/zlib) and [zlib-ng](https://github.com/zlib-ng/zlib-ng), defaulting to `zlib` as `zlib-ng` has unresolved arch issues. This shows as `-motley`
 - Added the ability for the script to fully cross build all dependencies without using `qemu` emulation.
-  - Qemu applies when cross building building QT6 or ICU
-  - `qbt_with_qemu` - default: `yes` - if this is set to `no` abd cross compiling then the modules of `icu_host_deps` `qtbase_host_deps` `qttools_host_deps` are added to the installation to bootstrap required host versions.
-  - `qbt_host_deps` - default: `no` - if this is set to `yes` the script will pull in prebuilt host dependencies from here - <https://github.com/userdocs/qbt-host-deps>
+    - Qemu applies when cross building building QT6 or ICU
+    - `qbt_with_qemu` - default: `yes` - if this is set to `no` abd cross compiling then the modules of `icu_host_deps` `qtbase_host_deps` `qttools_host_deps` are added to the installation to bootstrap required host versions.
+    - `qbt_host_deps` - default: `no` - if this is set to `yes` the script will pull in prebuilt host dependencies from here - <https://github.com/userdocs/qbt-host-deps>
 - `iconv` is no longer installed when using libtorrent `v2` as it was only ever a dependency of libtorrent `v1.2`
 
 > [!NOTE]
@@ -305,8 +298,8 @@ Reasoning: The script was designed to be run in a docker and needs `curl` and `g
 Changes applied to both `qbt-nox-static.bash` and `qbittorrent-nox-static.sh`
 
 - Removed build script support for buster, focal and jammy due to conflicts with updated build flags and will support current releases only going forward.
-  - Builds are fully static so build on a modern OS to use on older systems.
-  - Or use Github by forking the repo and running the workflows. You don't need to build on the target.
+    - Builds are fully static so build on a modern OS to use on older systems.
+    - Or use Github by forking the repo and running the workflows. You don't need to build on the target.
 - Revised the optimization and build flags system to be more modern and useful, which breaks building on some older systems. Though this really only applies to debian hosts and the primary method is Alpine.
 - changed: optimize still just applies `march-native` on non crossbuilds but now you can export `CFLAGS` `CPPFLAGS` `CXXFLAGS` `LDFLAGS` in the main env and they will be appended to the builds.
 - fixed: optimize was not working as intended for being spelled inconsistently, optimise/optimize, so the checks for cross-building were not correct.
