@@ -120,12 +120,12 @@ jobs:
           printf '%s\n\n' "DEBIAN_FRONTEND=noninteractive" >> env.custom
 
       - name: Host - Bootstrap qemu
-        uses: userdocs/actions/qemu@9ab7ec099a3384c1316b0742dec3ab811daaf6cc # v1.0.10
+        uses: userdocs/actions/qemu@8cf6141527f0fd7b8403fb329907edf8dc2ad75f # v1.0.8
         with:
           target_arch: ${{ matrix.qbt_cross_name }}
 
       - name: Host - Bootstrap docker container
-        uses: userdocs/actions/qbt_docker@9ab7ec099a3384c1316b0742dec3ab811daaf6cc # v1.0.10
+        uses: userdocs/actions/qbt_docker@8cf6141527f0fd7b8403fb329907edf8dc2ad75f # v1.0.8
         with:
           os_id: ${{ matrix.os_id }}
           os_version_id: ${{ matrix.os_version_id }}
@@ -181,6 +181,54 @@ jobs:
 
       - name: Docker - Set release asset name
         run: docker exec -w ${wd}/${qbt_build_dir}/completed "${container_name}" mv -f qbittorrent-nox ${{ matrix.qbt_cross_name }}-${{ matrix.qbt_qt_version_name }}qbittorrent-nox
+
+      - name: Host - Write build summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          HOST_NAME: ${{ matrix.host_name }}
+          OS_ID: ${{ matrix.os_id }}
+          OS_VERSION_ID: ${{ matrix.os_version_id }}
+          CROSS_NAME: ${{ matrix.qbt_cross_name }}
+          LT_VERSION: ${{ matrix.qbt_libtorrent_version }}
+          QT_VERSION: ${{ matrix.qbt_qt_version }}
+          ASSET_NAME: ${{ matrix.qbt_cross_name }}-${{ matrix.qbt_qt_version_name }}qbittorrent-nox
+        run: |
+          shopt -s nullglob
+          {
+            printf '### Debian/Ubuntu Build — `%s` → `%s:%s` (`%s`, libtorrent `v%s`)\n\n' "${HOST_NAME}" "${OS_ID}" "${OS_VERSION_ID}" "${CROSS_NAME}" "${LT_VERSION}"
+            printf '| Field | Value |\n'
+            printf '| :--- | :--- |\n'
+            printf '| Status | `%s` |\n' "${JOB_STATUS}"
+            printf '| Script | `%s` |\n' "${script_name}"
+            printf '| Host Arch | `%s` |\n' "${HOST_NAME}"
+            printf '| OS | `%s:%s` |\n' "${OS_ID}" "${OS_VERSION_ID}"
+            printf '| Target Arch | `%s` |\n' "${CROSS_NAME}"
+            printf '| Libtorrent | `v%s` |\n' "${LT_VERSION}"
+            printf '| Qt | `%s` |\n' "${QT_VERSION}"
+            printf '| Skip ICU | `%s` |\n' "${set_skip_icu}"
+            printf '| Debug | `%s` |\n' "${set_build_debug}"
+            printf '| Workflow Files | `%s` |\n' "${set_workflow_files}"
+
+            asset_path="${qbt_build_dir}/completed/${ASSET_NAME}"
+            [[ -f "${asset_path}" ]] || asset_path="${qbt_build_dir}/completed/qbittorrent-nox"
+            if [[ -f "${asset_path}" ]]; then
+              asset_size="$(du -h "${asset_path}" | awk '{print $1}')"
+              read -r asset_sha256 _ < <(sha256sum "${asset_path}")
+              printf '| Binary | `%s` (`%s`) |\n' "${asset_path##*/}" "${asset_size}"
+              printf '| SHA256 | `%s` |\n' "${asset_sha256}"
+            fi
+            printf '\n'
+
+            dep_files=("${qbt_build_dir}/release_info"/*-dependency-version.json "${qbt_build_dir}/completed"/*-dependency-version.json)
+            if ((${#dep_files[@]})) && command -v jq > /dev/null 2>&1; then
+              printf '#### Component Versions\n\n'
+              printf '| Component | Version |\n'
+              printf '| :--- | :--- |\n'
+              jq -r 'to_entries | .[] | "| `\(.key)` | `\(.value)` |"' "${dep_files[0]}"
+              printf '\n'
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       # - name: Generate artifact attestation
       #    uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0

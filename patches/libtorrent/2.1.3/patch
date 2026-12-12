@@ -16,3 +16,5 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
 +        )
 +    endif()
  endif()
+
+ if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")

@@ -16,6 +16,13 @@ repos:
         files: '(qi\.bash|qbt-nox-static\.bash|qbittorrent-nox-static\.sh)$'
         pass_filenames: false
 
+      - id: make-tests-executable
+        name: Make test script files executable
+        entry: git add --chmod=+x
+        language: system
+        files: '^tests/.*\.bash$'
+        require_serial: true
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:

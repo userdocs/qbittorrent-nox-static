@@ -1,245 +1,125 @@
-<!-- Early inline script to avoid flash: set the attribute before styles run (default: basic/off) -->
+<!-- Runs during parse, before the page content, so basic mode never flashes advanced content -->
 <script is:inline>
 	try {
-		const stored = localStorage.getItem("advanced");
-		const value = stored === "true" || stored === "false" ? stored : "false";
-		document.documentElement.dataset.advanced = value;
-	} catch {}
-	// Default is "false" (basic mode) when not set
+		document.documentElement.dataset.advanced =
+			localStorage.getItem("advanced") === "true" ? "true" : "false";
+	} catch {
+		document.documentElement.dataset.advanced = "false";
+	}
 </script>
 
-<!-- Hide the toggle until the state is applied to avoid visual flash -->
-<div id="advanced-toggle-wrapper" hidden aria-hidden="true">
+<!-- Hidden until the stored state has been applied -->
+<div id="advanced-toggle-wrapper" hidden>
 	<input
 		data-advanced-input
 		type="checkbox"
 		class="advanced-toggle"
 		id="advanced-switch"
 		role="switch"
-		aria-checked="false"
-		aria-label="Toggle advanced content"
 	/>
-	<label for="advanced-switch" class="sr-only">Toggle advanced content</label>
+	<label for="advanced-switch" class="sr-only">Advanced content</label>
 </div>
 
 <script is:inline>
-	const __initAdvancedToggle = () => {
-		const input = document.querySelector("[data-advanced-input]");
-		const wrapper = document.getElementById("advanced-toggle-wrapper");
-		// Initialize from dataset set above (default false)
-		const isOn = document.documentElement.dataset.advanced === "true";
+	(() => {
+		const root = document.documentElement;
 
-		// Build a registry of advanced blocks and their removable wrapper targets
-		/** @type {{ el: Element, target: Element, placeholder: Comment }[]} */
-		const registry = [];
-		const prepared = new WeakSet();
-		const isWhitespaceOnly = (node) => (node?.textContent || "").trim() === "";
-		const getWrapperCandidate = (el) => {
-			const p = el.parentElement;
-			if (!p) return null;
-			const tag = p.tagName;
-			// Collapse common markdown wrappers if they only contain Advanced
-			if (tag !== "P" && tag !== "DIV") return null;
-			const onlyChild = p.childElementCount === 1 && p.firstElementChild === el;
-			if (!onlyChild) return null;
-			if (!isWhitespaceOnly(p)) return null;
-			return p;
-		};
-		const prepareRegistry = () => {
-			const nodes = document.querySelectorAll(".advanced-title");
-			for (const el of nodes) {
-				if (prepared.has(el)) continue;
-				const wrap = getWrapperCandidate(el);
-				const target = wrap || el;
-				const placeholder = document.createComment("advanced:placeholder");
-				prepared.add(el);
-				registry.push({ el, target, placeholder });
+		const readStored = () => {
+			try {
+				return localStorage.getItem("advanced") === "true";
+			} catch {
+				return false;
 			}
 		};
 
-		// Keep tooltip text in sync with state; uses both native title and data-tooltip
-		const setTooltip = (on) => {
-			if (!input) return;
-			const tip = on ? "Showing advanced content" : "Hiding advanced content";
-			input.setAttribute("title", tip);
-			input.setAttribute("data-tooltip", tip);
-			// Clarify SR label to indicate action on toggle
-			input.setAttribute(
-				"aria-label",
-				on ? "Hide advanced content" : "Show advanced content",
-			);
-		};
-
-		const applyVisibility = (on) => {
-			// Advanced content blocks: remove or restore by swapping with placeholders
-			prepareRegistry();
-			if (on) {
-				for (const { target, placeholder } of registry) {
-					if (placeholder.parentNode) placeholder.replaceWith(target);
+		// A markdown <p>/<div> holding nothing but an advanced block (and whitespace) is
+		// tagged so CSS hides it with the block instead of leaving an empty, spaced gap
+		const tagAdvancedWrappers = () => {
+			for (const el of document.querySelectorAll(".advanced-title")) {
+				const parent = el.parentElement;
+				if (!parent || (parent.tagName !== "P" && parent.tagName !== "DIV")) {
+					continue;
 				}
-			} else {
-				for (const { target, placeholder } of registry) {
-					if (target.parentNode) target.replaceWith(placeholder);
-				}
-			}
-			// Advanced-only TOC items (supports Shadow DOM and mobile dropdown)
-			const setLinks = (root) => {
-				const links = root.querySelectorAll("li.advanced-only, .advanced-only");
-				for (const el of links) {
-					el.style.display = on ? "" : "none";
-				}
-			};
-			setLinks(document);
-			const tocEls = document.querySelectorAll("starlight-toc");
-			for (const toc of tocEls) {
-				const root = toc.shadowRoot || toc;
-				if (root) setLinks(root);
-			}
-
-			// Keep the current (active) link in view in the mobile dropdown
-			requestAnimationFrame(() => {
-				const current = document.querySelector(
-					'ul.isMobile a[aria-current="true"]',
+				const onlyChild = [...parent.childNodes].every(
+					(node) =>
+						node === el ||
+						node.nodeType === Node.COMMENT_NODE ||
+						(node.nodeType === Node.TEXT_NODE && node.textContent.trim() === ""),
 				);
-				current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+				if (onlyChild) parent.classList.add("advanced-only");
+			}
+		};
+
+		// Tag TOC entries (desktop and mobile) that point at headings inside advanced blocks
+		const tagAdvancedTocLinks = () => {
+			const ids = new Set();
+			for (const heading of document.querySelectorAll(
+				".advanced-title :is(h1, h2, h3, h4, h5, h6)[id]",
+			)) {
+				ids.add(heading.id);
+			}
+			if (ids.size === 0) return;
+
+			for (const link of document.querySelectorAll(
+				'starlight-toc a[href^="#"], mobile-starlight-toc a[href^="#"]',
+			)) {
+				// Compare the raw attribute: link.hash is percent-encoded, heading.id is not
+				if (ids.has(link.getAttribute("href").slice(1))) {
+					link.closest("li")?.classList.add("advanced-only");
+				}
+			}
+		};
+
+		const init = () => {
+			const input = document.querySelector("[data-advanced-input]");
+			const wrapper = document.getElementById("advanced-toggle-wrapper");
+			if (!input || !wrapper) return;
+
+			// Visibility is pure CSS keyed on data-advanced, so switching needs no reload
+			const setState = (on) => {
+				root.dataset.advanced = String(on);
+				input.checked = on;
+				input.title = on ? "Showing advanced content" : "Hiding advanced content";
+			};
+
+			tagAdvancedWrappers();
+			tagAdvancedTocLinks();
+			setState(root.dataset.advanced === "true");
+
+			wrapper.hidden = false;
+			wrapper.classList.add("fade-in");
+
+			input.addEventListener("change", () => {
+				const on = input.checked;
+				try {
+					localStorage.setItem("advanced", String(on));
+				} catch {}
+
+				setState(on);
+				// Keep the active entry in view in the mobile TOC dropdown
+				requestAnimationFrame(() => {
+					document
+						.querySelector('ul.isMobile a[aria-current="true"]')
+						?.scrollIntoView({ block: "nearest", inline: "nearest" });
+				});
+			});
+
+			// A page restored from the back/forward cache keeps the mode it was left in;
+			// sync it if the mode was changed on another page since
+			window.addEventListener("pageshow", (event) => {
+				if (event.persisted) setState(readStored());
 			});
 		};
 
-		const setState = (on) => {
-			const value = on ? "true" : "false";
-			document.documentElement.dataset.advanced = value;
-			if (input) {
-				input.checked = on;
-				input.setAttribute("aria-checked", String(on));
-			}
-			setTooltip(on);
-			applyVisibility(on);
-		};
-
-		// Mark advanced-only TOC links once (standard TOC + mobile dropdown lists)
-		const tagAdvancedTocLinks = () => {
-			try {
-				const advancedHeadings = document.querySelectorAll(
-					".advanced-title h1, .advanced-title h2, .advanced-title h3, .advanced-title h4, .advanced-title h5, .advanced-title h6",
-				);
-				const ids = new Set(
-					Array.from(advancedHeadings)
-						.map((h) => h.id && `#${h.id}`)
-						.filter(Boolean),
-				);
-				// If there are no advanced headings with IDs, nothing to tag
-				if (ids.size === 0) return;
-
-				const tagRoot = (root) => {
-					const tocLinks = root.querySelectorAll("nav ul li a");
-					for (const a of tocLinks) {
-						if (ids.has(a.hash)) {
-							a.classList.add("advanced-only");
-							a.closest("li")?.classList.add("advanced-only");
-						}
-					}
-				};
-
-				// Process all starlight-toc elements: light DOM + shadow DOM
-				const tocEls = document.querySelectorAll("starlight-toc");
-				for (const toc of tocEls) {
-					tagRoot(toc);
-					if (toc.shadowRoot) tagRoot(toc.shadowRoot);
-				}
-
-				// Tag mobile dropdown lists matching ul.isMobile
-				const mobileLists = document.querySelectorAll("ul.isMobile");
-				for (const ul of mobileLists) {
-					const anchors = ul.querySelectorAll('li > a[href^="#"]');
-					for (const a of anchors) {
-						const href = a.getAttribute("href") || "";
-						if (ids.has(href)) {
-							a.closest("li")?.classList.add("advanced-only");
-						}
-					}
-				}
-			} catch {}
-		};
-
-		tagAdvancedTocLinks();
-		applyVisibility(isOn);
-
-		// Observe TOC for changes (if hydrated or updated later)
-		try {
-			const tocEls = document.querySelectorAll("starlight-toc");
-			if (tocEls.length && "MutationObserver" in window) {
-				const handler = () => {
-					tagAdvancedTocLinks();
-					applyVisibility(document.documentElement.dataset.advanced === "true");
-				};
-				for (const toc of tocEls) {
-					const mo1 = new MutationObserver(handler);
-					mo1.observe(toc, { childList: true, subtree: true });
-					if (toc.shadowRoot) {
-						const mo2 = new MutationObserver(handler);
-						mo2.observe(toc.shadowRoot, { childList: true, subtree: true });
-					}
-				}
-			}
-		} catch {}
-
-		setState(isOn);
-
-		// Reveal the toggle only after the correct state is applied
-		if (wrapper) {
-			wrapper.hidden = false;
-			wrapper.removeAttribute("aria-hidden");
-			wrapper.classList.add("fade-in");
+		if (document.readyState === "loading") {
+			document.addEventListener("DOMContentLoaded", init, { once: true });
+		} else {
+			init();
 		}
-
-		if (input) {
-			let _reloading = false;
-			const handler = () => {
-				const next = input.checked;
-				try {
-					localStorage.setItem("advanced", next ? "true" : "false");
-				} catch {}
-				if (next) {
-					// turning ON advanced
-					if (_reloading) return; // guard against duplicate events
-					_reloading = true;
-					// Reflect state for a11y just before navigation
-					input.setAttribute("aria-checked", "true");
-					document.documentElement.dataset.advanced = "true";
-					// Full reload to allow late-hydrated components to render in advanced mode without manual refresh
-					window.location.reload();
-				} else {
-					setState(next);
-				}
-			};
-			// 'change' covers user interaction; avoid also listening to 'click' to prevent double firing
-			input.addEventListener("change", handler);
-		}
-	};
-
-	if (document.readyState === "loading") {
-		document.addEventListener("DOMContentLoaded", __initAdvancedToggle, {
-			once: true,
-		});
-	} else {
-		__initAdvancedToggle();
-	}
+	})();
 </script>
 
 <style is:global lang="css">
-	/* Accessible visually-hidden utility */
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
-
 	/* Fade-in for the toggle wrapper once state is known */
 	#advanced-toggle-wrapper {
 		opacity: 0;
@@ -253,27 +133,13 @@
 		}
 	}
 
-	/* Global visibility rules driven by the data attribute.
-	   Hide advanced content unless explicitly set to "true" — covers both
-	   the attribute being absent (pre-script) and set to "false" (basic mode). */
-	html:not([data-advanced="true"]) .advanced-title {
+	/* Hide advanced content unless explicitly enabled. Covers the attribute being
+	   absent (before the script runs) and "false" (basic mode). */
+	html:not([data-advanced="true"]) :is(.advanced-title, .advanced-only) {
 		display: none !important;
-	}
-	html:not([data-advanced="true"]) .advanced-only {
-		display: none !important;
-	}
-
-	/* Explicitly show when on (some themes may hide by default) */
-	html[data-advanced="true"] .advanced-title {
-		display: revert !important;
-	}
-	html[data-advanced="true"] .advanced-only {
-		display: revert !important;
 	}
 
 	.advanced-toggle {
-		-webkit-appearance: none;
-		-moz-appearance: none;
 		appearance: none;
 		-webkit-tap-highlight-color: transparent;
 		cursor: pointer;
@@ -282,9 +148,8 @@
 		border-radius: 16px;
 		display: inline-block;
 		position: relative;
-		border: 2px solid #474755;
+		border: 2px solid #aa4bb3;
 		background: linear-gradient(180deg, #2d2f39 0%, #1f2027 100%);
-		border-color: #aa4bb3;
 	}
 	.advanced-toggle:focus {
 		outline: 0;
@@ -323,37 +188,14 @@
 		transform: translateX(20px);
 	}
 
-	/* Theme-aware knob letter color */
-	/* Starlight sets data-theme on html; prefer that if present */
-	html[data-theme="dark"] .advanced-toggle::after {
-		color: #fff;
-	}
+	/* Knob letter colour per theme (Starlight always sets data-theme on <html>) */
 	html[data-theme="dark"] .advanced-toggle:checked::after {
 		color: #bdbdbd;
 	}
 	html[data-theme="light"] .advanced-toggle::after {
-		color: #000000;
+		color: #000;
 	}
-	/* Ensure contrast on purple knob in light theme */
 	html[data-theme="light"] .advanced-toggle:checked::after {
 		color: #1f2027;
-	}
-
-	/* Fallback to system preference when data-theme is not set */
-	@media (prefers-color-scheme: dark) {
-		:root:not([data-theme]) .advanced-toggle::after {
-			color: #bdbdbd;
-		}
-		:root:not([data-theme]) .advanced-toggle:checked::after {
-			color: #bdbdbd;
-		}
-	}
-	@media (prefers-color-scheme: light) {
-		:root:not([data-theme]) .advanced-toggle::after {
-			color: #136454;
-		}
-		:root:not([data-theme]) .advanced-toggle:checked::after {
-			color: #136454;
-		}
 	}
 </style>
