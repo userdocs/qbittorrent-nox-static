@@ -17,10 +17,10 @@ repos:
         pass_filenames: false
 
       - id: make-tests-executable
-        name: Make test script files executable
+        name: Make test and dev script files executable
         entry: git add --chmod=+x
         language: system
-        files: '^tests/.*\.bash$'
+        files: '^(tests|tools/dev)/.*\.bash$'
         require_serial: true
 
   - repo: https://github.com/pre-commit/pre-commit-hooks

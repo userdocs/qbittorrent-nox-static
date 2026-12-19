@@ -24,3 +24,6 @@ docs/npm-debug.log*
 docs/yarn-debug.log*
 docs/yarn-error.log*
 .claude/settings.local.json
+
+# Agent scratch: verify logs, task briefs and reports
+.superpowers/
