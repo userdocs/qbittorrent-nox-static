@@ -3,6 +3,7 @@
 ## Repository-Specific Context
 
 - Always read [repo-context.md](.agents/rules/repo-context.md) (and `MEMORY.md` when present) before starting work. Every repository using these guidelines keeps its variant rules, script ownership, external development/test suites, and local `.editorconfig` / CI overrides in `.agents/rules/repo-context.md`.
+- Follow [model-routing.md](.agents/rules/model-routing.md) for Claude Code and Gemini/Antigravity subagent routing, escalation, output discipline, and efficient use of available MCP tools.
 
 ## Process, Change Integrity & Modular Progression
 
@@ -19,7 +20,7 @@
 - Use `printf '%s'` for literal strings and `printf '%b'` for escape sequences. **Never use `echo`.**
 - Avoid global `set -euo pipefail`; check exit codes explicitly per command or function with actionable error messages, and prefer Bash built-ins over unnecessary external forks where readability holds.
 - Comment non-obvious logic concisely and follow the [Google Shell Style Guide](https://google.github.io/styleguide/shellguide.html).
-- Validate modified scripts with `bash -n`, `shellcheck -s bash` (honoring repo `SHELLCHECK_OPTS`), and `shfmt` (honoring repo `.editorconfig` and `SHFMT_OPTS`).
+- Validate modified scripts via `bash tools/dev/verify.bash` (`bash -n`, `shellcheck -s bash` honoring repo `SHELLCHECK_OPTS`, and `shfmt` honoring repo `.editorconfig` and `SHFMT_OPTS`).
 - Respect `.editorconfig` across all files (UTF-8, LF line endings, trimmed trailing whitespace, final newline, and file-type indentation rules).
 - Consult [mywiki.wooledge.org](https://mywiki.wooledge.org) or [BashFAQ](https://mywiki.wooledge.org/BashFAQ) for Bash questions; cite verified links only.
 
