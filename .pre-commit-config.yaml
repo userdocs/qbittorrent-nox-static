@@ -28,8 +28,10 @@ repos:
     hooks:
       - id: check-yaml
       - id: end-of-file-fixer
-        exclude: ^(docs/|patch/)
+        exclude: ^(docs/|patches/)
       - id: trailing-whitespace
+        # A patch keeps the trailing whitespace of the lines it changes
+        exclude: ^(docs/|patches/)
       - id: check-shebang-scripts-are-executable
 
   - repo: https://github.com/woodruffw/zizmor-pre-commit
@@ -47,4 +49,4 @@ repos:
     rev: v2.2.0
     hooks:
       - id: shell-fmt
-        args: ["-ci", "-sr", "-i", "0"]
+        args: ["-d", "-s", "-bn", "-ci", "-sr", "-i", "0"] # -d makes the hook fail on a difference; the rest matches tools/dev/verify.conf.bash
