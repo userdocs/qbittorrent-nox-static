@@ -77,7 +77,7 @@ The easiest way to get a debug build is to build it yourself by
 		```bash
 		export qbt_build_debug=no # a default option
 		export qbt_optimise_strip=no # When not stripped the Binary is optimised with -Og
-		export qbt_use_lto=no # Native Alpine host only setting. LTO is not used in cross builds
+		export qbt_use_lto=no # LTO is on by default, except for Alpine cross builds unless qbt_mcm_url is userdocs/musl-cross-make
 		```
 
 A custom version of qbt-mcm can be set using these flags:

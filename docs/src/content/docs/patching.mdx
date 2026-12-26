@@ -72,7 +72,7 @@ The default remote patch repo `userdocs/qbittorrent-nox-static` contains only pa
 
 ### Bootstrapping
 
-By default the script builds into a subdirectory relative to its location, so local patches need to be in the right place. Options:
+By default the script builds into a subdirectory of the current working directory, so local patches need to be in the right place. Options:
 
 - **Option 1 (default):** Bootstrap creates the directory structure; copy your patches in afterwards.
 - **Option 2:** Clone the repo and copy patches into the build dir:
@@ -203,7 +203,7 @@ Some modules accept alternative tags via switches or env vars. The script uses t
 
 ```bash
 # Via switches
-./qbt.bash -qt master -lt RC_2_0 -bs
+./qbt.bash -qt master -lt RC_2_0 -bs-p
 
 # Via env vars (persist between script invocations)
 export qbt_qbittorrent_tag=master

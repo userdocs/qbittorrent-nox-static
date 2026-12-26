@@ -128,7 +128,7 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
  Here are a list of available options
 
  Use: -b     or --build-directory       Help: -h-b     or --help-build-directory
- Use: -bt    or --boost-tag             Help: -h-bt    or --help-boost-version
+ Use: -bt    or --boost-tag             Help: -h-bt    or --help-boost-tag
  Use: -c     or --cmake                 Help: -h-c     or --help-cmake
  Use: -cd    or --cache-directory       Help: -h-cd    or --help-cache-directory
  Use: -d     or --debug                 Help: -h-d     or --help-debug
@@ -151,9 +151,9 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
  Use: -q     or --qmake                 Help: -h-q     or --help-qmake
  Use: -qm    or --qbittorrent-master    Help: -h-qm    or --help-qbittorrent-master
  Use: -qt    or --qbittorrent-tag       Help: -h-qt    or --help-qbittorrent-tag
- Use: -qtt   or --qt-tag                Help: -h-qtt   or --help-qtt-tag
+ Use: -qtt   or --qt-tag                Help: -h-qtt   or --help-qt-tag
  Use: -sdu   or --script-debug-urls     Help: -h-sdu   or --help-script-debug-urls
- Use: -si    or --static-ish            Help: -h-s     or --help-strip
+ Use: -si    or --static-ish            Help: -h-si    or --help-static-ish
  Use: -s     or --strip                 Help: -h-s     or --help-strip
  Use: -wf    or --workflow              Help: -h-wf    or --help-workflow
 
@@ -176,7 +176,7 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
  env help - supported exportable environment variables
 
  export qbt_build_dir="" ----------------- options path - a valid path
- export qbt_libtorrent_version="" -------- options 1.2 | 2.0
+ export qbt_libtorrent_version="" -------- options 1.2 | 2.0 | 2.1
  export qbt_qt_version="" ---------------- options 5 | 5.15 | 6 | 6.2 | 6.3 and so on
  export qbt_build_tool="" ---------------- options qmake | cmake - The default if empty is cmake
  export qbt_cross_name="" ---------------- options x86_64 | aarch64 | armv7 | armhf
@@ -190,7 +190,7 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
  export qbt_libtorrent_master_jamfile="" - options yes | no - use RC branch instead of release jamfile
  export qbt_optimise_strip="" ------------ options yes | no - strip binaries - cannot be used with debug
  export qbt_build_debug="" --------------- options yes | no - debug build - cannot be used with strip
- export qbt_standard="" ------------------ options 14 | 17 | 20 | 23 - c standard for gcc - OS dependent
+ export qbt_standard="" ------------------ options 14 | 17 | 20 | 23 - c++ standard (auto-resolved by app versions)
  export qbt_static_ish="" ---------------- options yes | no - libc linking - link dynamically to host libc
 
  ⬤ Default env settings
@@ -198,8 +198,8 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
    qbt_zlib_type="zlib"
    qbt_skip_icu="yes"
    qbt_boost_tag="boost-1.88.0"
-   qbt_libtorrent_version="2.0"
-   qbt_libtorrent_tag="v2.0.11"
+   qbt_libtorrent_version="2.1"
+   qbt_libtorrent_tag="v2.1.3"
    qbt_libtorrent_master_jamfile="no"
    qbt_qt_version="6"
    qbt_qt_tag="v6.9.1"
@@ -213,7 +213,7 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
    qbt_cache_dir=""
    qbt_optimise_strip="yes"
    qbt_build_debug="no"
-   qbt_standard="20"
+   qbt_standard="17"
    qbt_static_ish="no"
    qbt_optimise="no"
    qbt_with_qemu="yes"
@@ -223,10 +223,10 @@ The `--bootstrap-release` and `--bootstrap-multi-arch` options are specific to G
 </Details>
 :::
 
-For example, taking the `-h-bs` switch as an example, it will show different results based on the preceding switches provided:
+For example, taking the `-h-bs-p` switch as an example, it will show different results based on the preceding switches provided:
 
 <Tabs>
-<TabItem value="" label=" -h-bs">
+<TabItem value="" label=" -h-bs-p">
 ```bash
 Here is the help description for this flag:
 
@@ -234,13 +234,13 @@ Creates dirs in this structure: ~/qbt-build/patches/APPNAME/TAG/patch
 
 Add your patches there, for example.
 
-~/qbt-build/patches/libtorrent/1.2.18/patch
+~/qbt-build/patches/libtorrent/2.1.3/patch
 
-~/qbt-build/patches/qbittorrent/4.5.0/patch
+~/qbt-build/patches/qbittorrent/5.3.2/patch
 ````
 
 </TabItem>
-<TabItem value="" label=" -qm -lm -h-bs">
+<TabItem value="" label=" -qm -lm -h-bs-p">
 ```bash
 Here is the help description for this flag:
 
@@ -248,13 +248,13 @@ Creates dirs in this structure: ~/qbt-build/patches/APPNAME/TAG/patch
 
 Add your patches there, for example.
 
-~/qbt-build/patches/libtorrent/RC_1_2/patch
+~/qbt-build/patches/libtorrent/RC_2_1/patch
 
 ~/qbt-build/patches/qbittorrent/master/patch
 
 ````
 </TabItem>
-<TabItem value="" label=" -qt release-4.2.5 -lt v2.0.3 -h-bs">
+<TabItem value="" label=" -qt release-4.2.5 -lt v2.0.3 -h-bs-p">
 ```bash
 Here is the help description for this flag:
 
@@ -310,7 +310,7 @@ qbittorrent (default)
 By default the script will built to a hard coded path defined by the scripts `$install_dir` variable as to avoid installing files to a server and causing conflicts.
 
 :::note
-This path is relative to the scripts location.
+This path is relative to the current working directory.
 :::
 
 ```bash

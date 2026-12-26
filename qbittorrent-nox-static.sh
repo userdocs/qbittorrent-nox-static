@@ -224,7 +224,7 @@ _set_default_values() {
 		qbt_build_dir="${qbt_build_dir%/}"
 	done
 
-	# Install relative to the script location or use absolute path if provided.
+	# Install relative to the current working directory or use absolute path if provided.
 	if [[ ${qbt_build_dir} =~ ^/ ]]; then
 		qbt_install_dir="${qbt_build_dir}"
 	else
@@ -1810,7 +1810,7 @@ _qbt_host_deps() {
 }
 #######################################################################################################################################################
 # This function sets the build and installation directory. If the argument -b is used to set a build directory that directory is set and used.
-# If nothing is specified or the switch is not used it defaults to the hard-coded path relative to the scripts location - qbittorrent-build
+# If nothing is specified or the switch is not used it defaults to the hard-coded path relative to the current working directory - qbt-build
 #######################################################################################################################################################
 _set_build_directory() {
 	LOCAL_USER_HOME="${LOCAL_USER_HOME:-${HOME}}" # Preserve the local user's home dir before containing HOME to the build dir.
@@ -4148,7 +4148,7 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 				printf '\n%b\n' " ${unicode_cyan_light_circle} ${text_bold}${text_underlined}Here is the help description for this flag:${color_end}"
 				printf '\n%b\n' " Default build location: ${color_cyan}${qbt_install_dir_short}${color_end}"
 				printf '\n%b\n' " ${color_blue_light}-b${color_end} or ${color_blue_light}--build-directory${color_end} to set the location of the build directory."
-				printf '\n%b\n' " ${color_yellow}Paths are relative to the script location. I recommend that you use a full path.${color_end}"
+				printf '\n%b\n' " ${color_yellow}Paths are relative to the current working directory. I recommend that you use a full path.${color_end}"
 				printf '\n%b\n' " ${text_dim}${unicode_blue_light_circle} Usage example:${color_end} ${text_dim}${color_green}${qbt_working_dir_short}/${script_basename}${color_end} ${text_dim}${color_magenta_light}all${color_end} ${text_dim}- Will install all modules and build libtorrent to the default build location${color_end}"
 				printf '\n%b\n' " ${text_dim}${unicode_blue_light_circle} Usage example:${color_end} ${text_dim}${color_green}${qbt_working_dir_short}/${script_basename}${color_end} ${text_dim}${color_magenta_light}module${color_end} ${text_dim}- Will install a single module to the default build location${color_end}"
 				printf '\n%b\n\n' " ${text_dim}${unicode_blue_light_circle} Usage example:${color_end} ${text_dim}${color_green}${qbt_working_dir_short}/${script_basename}${color_end} ${text_dim}${color_magenta_light}module${color_end} ${color_blue_light}-b${color_end} ${text_dim}${color_cyan_light}\"\$HOME/build\"${color_end} ${text_dim}- will specify a custom build directory and install a specific module to that custom location${color_end}"
@@ -4197,9 +4197,11 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 				printf '\n%b\n' " ${unicode_cyan_light_circle} ${text_bold}${text_underlined}Here is the help description for this flag:${color_end}"
 				printf '\n%b\n' " ${unicode_red_circle}${color_red_light} GitHub action and Alpine specific. You probably don't need it${color_end}"
 				printf '\n%b\n' " This switch bootstraps the musl cross build files needed for any provided and supported architecture"
-				printf '\n%b\n' " ${unicode_yellow_circle} armhf"
-				printf '%b\n' " ${unicode_yellow_circle} armv7"
-				printf '%b\n' " ${unicode_yellow_circle} aarch64"
+				printf '\n'
+				while IFS= read -r arches; do
+					[[ ${arches} != "default" ]] && printf '%b\n' " ${unicode_yellow_circle} ${arches}"
+				done < <(printf '%s\n' "${!multi_arch_options[@]}" | sort)
+				unset arches
 				printf '\n%b\n' "${color_green_light} Usage:${color_end} ${color_cyan_light}${qbt_working_dir_short}/${script_basename}${color_end} ${color_blue_light}-ma ${qbt_cross_name/#default/aarch64} -bs-ma${color_end}"
 				printf '\n%b\n\n' " ${unicode_yellow_circle} You can also set it as a variable to trigger cross building: ${color_blue_light}export qbt_cross_name=${qbt_cross_name/#default/aarch64}${color_end}"
 				exit
@@ -4274,9 +4276,11 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 				printf '\n%b\n' " ${unicode_cyan_light_circle} ${text_bold}${text_underlined}Here is the help description for this flag:${color_end}"
 				printf '\n%b\n' " ${unicode_red_circle}${color_red_light} GitHub action and Alpine specific. You probably don't need it${color_end}"
 				printf '\n%b\n' " This switch will make the script use the cross build configuration for these supported architectures"
-				printf '\n%b\n' " ${unicode_yellow_circle} armhf"
-				printf '%b\n' " ${unicode_yellow_circle} armv7"
-				printf '%b\n' " ${unicode_yellow_circle} aarch64"
+				printf '\n'
+				while IFS= read -r arches; do
+					[[ ${arches} != "default" ]] && printf '%b\n' " ${unicode_yellow_circle} ${arches}"
+				done < <(printf '%s\n' "${!multi_arch_options[@]}" | sort)
+				unset arches
 				printf '\n%b\n' "${color_green_light} Usage:${color_end} ${color_cyan_light}${qbt_working_dir_short}/${script_basename}${color_end} ${color_blue_light}-ma ${qbt_cross_name/#default/aarch64}${color_end}"
 				printf '\n%b\n\n' " ${unicode_yellow_circle} You can also set it as a variable to trigger cross building: ${color_blue_light}export qbt_cross_name=${qbt_cross_name/#default/aarch64}${color_end}"
 				exit
@@ -4325,7 +4329,7 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 				printf '\n%b\n' " ${unicode_cyan_light_circle} ${text_bold}${text_underlined}Here is the help description for this flag:${color_end}"
 				printf '\n%b\n' " Specify a proxy URL and PORT to use with curl and git"
 				printf '\n%b\n' " ${unicode_blue_light_circle} Usage examples:"
-				printf '\n%b\n' " ${color_blue_light}-p${color_end} ${color_cyan_light}username:password@https://123.456.789.321:8443${color_end}"
+				printf '\n%b\n' " ${color_blue_light}-p${color_end} ${color_cyan_light}https://username:password@proxy.com:8443${color_end}"
 				printf '\n%b\n' " ${color_blue_light}-p${color_end} ${color_cyan_light}https://proxy.com:12345${color_end}"
 				printf '\n%b\n' " ${unicode_yellow_circle} Call this before the help option to see outcome dynamically:"
 				printf '\n%b\n\n' " ${color_blue_light}-p${color_end} ${color_cyan_light}https://proxy.com:12345${color_end} ${color_blue_light}-h-p${color_end}"

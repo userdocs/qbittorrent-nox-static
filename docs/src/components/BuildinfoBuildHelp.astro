@@ -58,15 +58,15 @@ const rows: Row[] = [
 	},
 	{
 		variable: "qbt_libtorrent_version",
-		defaultVal: "2.0",
-		optionsTokens: ["1.2", "2.0"],
-		example: 'qbt_libtorrent_version="2.0"',
+		defaultVal: "2.1",
+		optionsTokens: ["1.2", "2.0", "2.1"],
+		example: 'qbt_libtorrent_version="2.1"',
 	},
 	{
 		variable: "qbt_libtorrent_tag",
-		defaultVal: `v${data.libtorrent_2_0 || "2.0.11"}`,
+		defaultVal: `v${data.libtorrent_2_1 || "2.1.3"}`,
 		optionsTokens: ["Any valid git tag"],
-		example: `qbt_libtorrent_tag="v${data.libtorrent_2_0 || "2.0.11"}"`,
+		example: `qbt_libtorrent_tag="v${data.libtorrent_2_1 || "2.1.3"}"`,
 	},
 	{
 		variable: "qbt_libtorrent_master_jamfile",
@@ -154,9 +154,9 @@ const rows: Row[] = [
 	},
 	{
 		variable: "qbt_standard",
-		defaultVal: "20",
-		optionsTokens: ["14", "17", "20", "23"],
-		example: 'qbt_standard="20"',
+		defaultVal: "auto-resolved from the app versions",
+		optionsTokens: ["n/a: an exported value is replaced"],
+		example: "n/a",
 	},
 	{
 		variable: "qbt_static_ish",
@@ -172,9 +172,16 @@ const rows: Row[] = [
 	},
 	{
 		variable: "qbt_use_lto",
+		defaultVal:
+			"yes (no for debug builds, and for Alpine cross builds unless qbt_mcm_url is userdocs/musl-cross-make)",
+		optionsTokens: ["yes", "no"],
+		example: 'qbt_use_lto="no"',
+	},
+	{
+		variable: "qbt_linker_mold",
 		defaultVal: "no",
 		optionsTokens: ["yes", "no"],
-		example: 'qbt_use_lto="yes"',
+		example: 'qbt_linker_mold="yes"',
 	},
 	{
 		variable: "qbt_with_qemu",

@@ -40,21 +40,29 @@ If you built to a custom directory you will need to specify this to the install 
 bash ~/qbt.bash -b "/path/to/built/binary" install
 ```
 
-The default installation path is determined by type of user executing the script.
+The installation path is determined by the argument given after `install`, not by the user running the script.
 
 <Tabs>
-<TabItem label="Root">
+<TabItem label="install">
 
 Built to - `qbt-build`
 
-Optionally installed to `/usr/local/bin/qbittorrent-nox`
+Installed to `$HOME/bin/qbittorrent-nox`
+
+```bash
+bash ~/qbt.bash install
+```
 
 </TabItem>
-<TabItem label="Alpine Linux">
+<TabItem label="install root">
 
 Built to - `qbt-build`
 
-Optionally installed to `$HOME/bin/qbittorrent-nox`
+Installed to `/usr/local/bin/qbittorrent-nox` (needs root or passwordless `sudo`)
+
+```bash
+bash ~/qbt.bash install root
+```
 
 </TabItem>
 </Tabs>
