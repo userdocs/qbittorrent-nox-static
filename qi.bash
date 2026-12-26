@@ -370,8 +370,8 @@ verify_binary_integrity() {
 	else
 		local flat_json="${api_response//[$'\r\n']/ }"
 		local clean_json asset_objects matched_asset
-		# Strip nested uploader object so each asset in .assets is a flat {...} block independent of key order
-		clean_json=$(sed -E 's/"uploader"[[:space:]]*:[[:space:]]*\{[^{}]*\}//g' <<< "$flat_json")
+		# Strip URI templates ({/other_user}, {?name,label}) first, then the nested uploader object, so each asset in .assets is a flat {...} block independent of key order
+		clean_json=$(sed -E 's/\{[/?][^{}]*\}//g; s/"uploader"[[:space:]]*:[[:space:]]*\{[^{}]*\}//g' <<< "$flat_json")
 		asset_objects=$(grep -Eo '\{[^{}]*\}' <<< "$clean_json" 2> /dev/null)
 
 		matched_asset=$(grep -E "\"name\"[[:space:]]*:[[:space:]]*\"${expected_asset}\"" <<< "$asset_objects" 2> /dev/null)
