@@ -7,7 +7,7 @@
 # shellcheck disable=SC2034
 
 gates_default=(syntax shellcheck shfmt unit unit_alpine)
-gates_optional=(smoke live) # Need network access and pull or build real artifacts: run only when named
+gates_optional=(smoke live live_patches) # Need network access and pull or build real artifacts: run only when named
 
 error_pattern='\[FAIL\]|^ERROR|: error|: line [0-9]+: |^[+-]{3} |^In .* line |SC[0-9]+ \((error|warning)\)'
 summary_pattern='passed, [0-9]+ failed'
@@ -63,4 +63,12 @@ gate_smoke() {
 
 gate_live() {
 	bash tests/live_sdu_tests.bash
+}
+
+# Applies every shipped patches/<module>/<version> to its upstream source. Runs in a container because it needs GNU patch and a Linux bash
+gate_live_patches() {
+	local tag="qbt-verify:live-patches" host_root
+	host_root="$(pwd -W 2> /dev/null || pwd)"
+	printf 'FROM ubuntu:26.04\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq patch\n' | docker build -q -t "${tag}" - || return 1
+	MSYS_NO_PATHCONV=1 docker run --rm --user 1000:1000 -e HOME=/tmp -v "${host_root}:/workspace:ro" -w /workspace "${tag}" bash tests/live_patch_tests.bash
 }

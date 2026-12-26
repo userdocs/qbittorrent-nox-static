@@ -1,0 +1,81 @@
+name: ci - live patches
+on:
+  push:
+    paths:
+      - "patches/**"
+      - "qbt-nox-static.bash"
+      - "tests/live_patch_tests.bash"
+      - ".github/workflows/ci-live-patches.yml"
+  pull_request:
+    paths:
+      - "patches/**"
+      - "qbt-nox-static.bash"
+      - "tests/live_patch_tests.bash"
+      - ".github/workflows/ci-live-patches.yml"
+  schedule:
+    - cron: "47 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-patches:
+    name: Shipped patches apply to their upstream source
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run live patch suite
+        run: |
+          missing_pkgs=()
+          for pkg in curl git jq patch; do
+            command -v "${pkg}" > /dev/null 2>&1 || missing_pkgs+=("${pkg}")
+          done
+          if ((${#missing_pkgs[@]})); then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${missing_pkgs[@]}"
+          fi
+
+          test_log="$(mktemp)"
+          trap 'rm -f -- "${test_log}"' EXIT
+
+          set +e
+          bash tests/live_patch_tests.bash 2>&1 | tee "${test_log}"
+          test_rc="${PIPESTATUS[0]}"
+          set -e
+
+          passed_count="$(grep -c '^  \[PASS\] ' "${test_log}" || true)"
+          failed_count="$(grep -c '^  \[FAIL\] ' "${test_log}" || true)"
+          skipped_count="$(grep -c '^  \[SKIP\] ' "${test_log}" || true)"
+
+          {
+            if [[ ${test_rc} -eq 0 ]]; then
+              printf '### Live Patch Suite — Passed\n\n'
+            else
+              printf '### Live Patch Suite — Failed\n\n'
+            fi
+
+            printf '| Passed | Failed | Skipped | Exit Code |\n'
+            printf '| :---: | :---: | :---: | :---: |\n'
+            printf '| %s | %s | %s | `%s` |\n\n' "${passed_count}" "${failed_count}" "${skipped_count}" "${test_rc}"
+
+            if ((failed_count > 0)); then
+              printf '#### Failures\n\n```text\n'
+              grep '^  \[FAIL\] ' "${test_log}" || true
+              printf '```\n\n'
+            fi
+
+            printf '<details>\n<summary>Full live patch output</summary>\n\n```text\n'
+            cat "${test_log}"
+            printf '```\n\n</details>\n'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          exit "${test_rc}"
