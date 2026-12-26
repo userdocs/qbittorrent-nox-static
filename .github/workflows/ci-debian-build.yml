@@ -51,8 +51,6 @@ jobs:
             host_name: "aarch64"
           - qbt_build_tool: ""
             qbt_qt_version_name: ""
-          - qbt_libtorrent_version: "1.2"
-            qbt_openssl_tag: "openssl-3.5.9"
 
     name: "${{ matrix.host_name }}-${{ matrix.os_id }}-${{ matrix.os_version_id }}-${{ matrix.qbt_cross_name }}-${{ matrix.qbt_qt_version_name }}libtorrent-v${{ matrix.qbt_libtorrent_version }}"
 

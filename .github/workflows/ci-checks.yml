@@ -10,7 +10,8 @@ concurrency:
 
 jobs:
   sh-checker:
-    runs-on: ubuntu-26.04-arm
+    # x86_64 runner: the action ships amd64 shellcheck/shfmt binaries, which cannot run on the arm runner (it then lints nothing and passes)
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -24,7 +25,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SHELLCHECK_OPTS: -e SC2034,SC1091 # It is possible to exclude some shellcheck warnings.
-          SHFMT_OPTS: -ci -sr -i 0 # It is possible to pass arguments to shftm
+          SHFMT_OPTS: -s -bn -ci -sr -i 0 # Same options as tools/dev/verify.conf.bash and .editorconfig
         with:
           sh_checker_comment: true
           sh_checker_exclude: ""
@@ -38,7 +39,7 @@ jobs:
             printf '### Shell Checker (`shellcheck` + `shfmt`)\n\n'
             printf '| Check | Result | Options |\n'
             printf '| :--- | :---: | :--- |\n'
-            printf '| `sh-checker` | `%s` | `SHELLCHECK_OPTS="-e SC2034,SC1091"`, `SHFMT_OPTS="-ci -sr -i 0"` |\n' "${STEP_OUTCOME}"
+            printf '| `sh-checker` | `%s` | `SHELLCHECK_OPTS="-e SC2034,SC1091"`, `SHFMT_OPTS="-s -bn -ci -sr -i 0"` |\n' "${STEP_OUTCOME}"
           } >> "${GITHUB_STEP_SUMMARY}"
 
   zizmor-checker:
