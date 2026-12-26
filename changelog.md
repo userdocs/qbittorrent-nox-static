@@ -75,6 +75,7 @@ Final-state audit of `qbt-nox-static.bash` and `tests/unit_tests.bash` (complete
 | 69  | Medium   | `patches/qtbase/6.7.0-beta1/url` and `patches/qttools/6.7.2/url` pointed at a host that returns `403`, so the patch was skipped -> qtbase uses the GitHub mirror; the qttools `url` (same change as its `patch`) removed | Fixed   |
 | 70  | Low      | Help text disagreed with behaviour: `-h-p` example used a proxy form curl rejects; `-h-b` said paths are relative to the script (it is the current directory); `-h-ma`/`-h-bs-ma` listed 3 of 15 architectures           | Fixed   |
 | 71  | Low      | Docs disagreed with the script: Ubuntu `noble` host, `-bs`, wrong help flag names, `qbt_skip_icu` env example, env table defaults (libtorrent `2.1`, LTO, `qbt_standard`, `qbt_linker_mold`), `install` path             | Fixed   |
+| 72  | High     | libtorrent `1.2.20` patch url edited a test file the release tarball does not ship, so a default libtorrent `1.2` build stopped at the patch step -> `1.2.20` and `RC_1_2` list the four library-only fork commits       | Fixed   |
 
 ### v2.2.6 - 15/11/2026
 
