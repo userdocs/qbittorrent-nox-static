@@ -5204,7 +5204,7 @@ load_counts
 
 printf '\n=== 19. qi.bash SHA-256 Digest Verification Without jq ===\n'
 (
-	# qi.bash is developed and tested upstream; this guards the jq-less digest lookup against a realistic GitHub API response
+	# tests/qi_tests.bash covers qi.bash; this guards the jq-less digest lookup against a realistic GitHub API response
 	# shellcheck source=/dev/null
 	source "${repo_root}/qi.bash"
 	qi_good="$(printf 'a%.0s' {1..64})"

@@ -51,7 +51,6 @@ The `icu_host_deps`, `qtbase_host_deps`, and `qttools_host_deps` modules exist s
 
 ## External Development & Test Suites
 
-- **`qi.bash`**: Active standalone development and its dedicated unit/integration test suite (`test_qi.bash`) live at `https://github.com/userdocs/voding/tree/main/qbittorrent-nox-static` (complemented in-repo by `.github/workflows/qi-bash.yml`). Do not assume `qi.bash` lacks unit tests; consult or surface that upstream location when auditing or modifying `qi.bash`.
 - **`*_host_deps` producer**: `https://github.com/userdocs/qbt-host-deps` builds and releases the prebuilt host-deps packages by running `qbt-nox-static.bash` (or `qbittorrent-nox-static.sh`, via its `script_name` input) natively with `qbt_with_qemu=no` and each `*_host_deps` module named (see above). It is an external consumer of this script: its invocations are intended behaviour, even when no local test or CI job exercises them.
 
 ## Delegation
@@ -60,12 +59,13 @@ Repository-specific terms for the routing table in `.agents/rules/model-routing.
 
 - **Hard tasks**: compiler, linker and LTO flags (`_custom_flags`, static-link fixes), module dependency sorting and `_multi_arch`, the `*_host_deps` paths, and changes to `patches/`.
 - **High-risk reviews**: the `*_host_deps` contract with `userdocs/qbt-host-deps`; anything that deletes or installs files (`-cd <dir> rm`, `_install_qbittorrent`); `qi.bash` downloads, SHA-256 and attestation verification; and workflow permissions, tokens or release steps.
-- **Gates (`tools/dev/verify.conf.bash`)**: `syntax`, `shellcheck`, `shfmt`, `unit` (Ubuntu) and `unit_alpine` run by default and need Docker for the unit tests. `smoke`, `live` and `live_patches` need network access and run only when named: use `smoke` after toolchain or build changes, `live` after version or URL resolution changes, and `live_patches` (`tests/live_patch_tests.bash`, also `.github/workflows/ci-live-patches.yml`) after changes to `patches/` or the patch functions. The unit gates run as uid 1000, not root.
+- **Gates (`tools/dev/verify.conf.bash`)**: `syntax`, `shellcheck`, `shfmt`, `unit` (Ubuntu), `unit_alpine`, `qi` (Ubuntu) and `qi_alpine` run by default; the unit and `qi` gates need Docker. `smoke`, `live` and `live_patches` need network access and run only when named: use `smoke` after toolchain or build changes, `live` after version or URL resolution changes, and `live_patches` (`tests/live_patch_tests.bash`, also `.github/workflows/ci-live-patches.yml`) after changes to `patches/` or the patch functions. The unit and `qi` gates run as uid 1000, not root.
 - Plans go in `.agents/plans/`, not `docs/`: `docs/` is the published site and is git-ignored in `qbittorrent-nox-static-test`.
 
 ## Tests, Changelog, Memory, and CI Checks
 
 - **Local unit test suite (`qbt-nox-static.bash`)**: `tests/unit_tests.bash` (`bash tests/unit_tests.bash` — offline, requires `git`, `jq`, and `patch`, run in `.github/workflows/ci-unit-tests.yml`). Agents run it through `bash tools/dev/verify.bash unit unit_alpine`, which keeps the roughly 1,000 output lines out of context. Every output assertion helper enforces the expected exit code in the same invocation.
+- **Local `qi.bash` test suite**: `qi.bash` is developed in this repository, and `tests/qi_tests.bash` (`bash tests/qi_tests.bash [name-filter]`) is its unit and integration suite. It is offline: the download, package manager and `gh` commands `qi.bash` calls are `PATH` shims, the other tools are the real ones on a restricted `PATH`, and `/etc/os-release` is redirected. It runs in the `qi-tests` jobs of `.github/workflows/ci-unit-tests.yml` and through `bash tools/dev/verify.bash qi qi_alpine`; `.github/workflows/qi-bash.yml` is the separate live install test across architectures. Its two lint tests skip when `shellcheck` or `shfmt` is missing. Update it with every `qi.bash` change.
 - **Changelog**: `changelog.md` tracks per-release changes and bugfixes (latest version at top; preserve earlier version sections intact).
 - **Project memory & audit log**: `MEMORY.md` records project state, non-obvious architectural constraints, and deliberate audit decisions. Read `MEMORY.md` before modifying code, update it after significant architectural changes or deliberate audit decisions, and sanitize all documentation (never write secrets, tokens, personal info, or local paths outside the workspace — use `[OWNER]/[REPO]` placeholders when needed).
 - **CI lint & formatting (`.github/workflows/ci-checks.yml`, `.pre-commit-config.yaml`, `.editorconfig`)**:

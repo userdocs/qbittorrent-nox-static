@@ -33,7 +33,7 @@
 
 - This repository consumes `userdocs/musl-cross-make` (dynamic host libc with LTO plugin loading and `mold`): use `qbt_linker_mold=yes` in `qbt-nox-static.bash` (or `-fuse-ld=mold` directly), `gcc-ar`/`gcc-nm`/`gcc-ranlib` LTO wrappers, and both `-static` and `--static` when linking target static binaries (`LDFLAGS` at final link time only; never `openssl -static`).
 - OS/arch detection (`qbt-nox-static.bash` & `qi.bash`): `source /etc/os-release` (`alpine`, `debian`, or `ID_LIKE` containing `debian`), `apk --print-arch` on Alpine, `dpkg --print-architecture` on Debian-like (`armhf` = `armv7` on Debian vs. `armv6` on Alpine).
-- Test suites: run `bash tests/unit_tests.bash` for `qbt-nox-static.bash`; external `qi.bash` tests live at `https://github.com/userdocs/voding/tree/main/qbittorrent-nox-static`.
+- Test suites: run `bash tests/unit_tests.bash` for `qbt-nox-static.bash` and `bash tests/qi_tests.bash` for `qi.bash` (both offline).
 - QEMU debugging: `qemu -g <port> <binary>` (e.g., `qemu -g 1234 ./qbt-nox-static`), then attach with `gdb ./qbt-nox-static` (`target remote :1234`).
 
 ---

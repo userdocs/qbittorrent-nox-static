@@ -155,3 +155,69 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
           exit "${test_rc}"
+
+  qi-tests:
+    name: qi.bash tests (${{ matrix.name }})
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu
+            image: ""
+          - name: Alpine BusyBox
+            image: alpine:edge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run qi.bash tests
+        env:
+          TEST_NAME: ${{ matrix.name }}
+          TEST_IMAGE: ${{ matrix.image }}
+          WORKSPACE_DIR: ${{ github.workspace }}
+        run: |
+          test_log="$(mktemp)"
+          trap 'rm -f -- "${test_log}"' EXIT
+
+          # The suite is offline: the download, package manager and gh commands qi.bash calls are PATH shims. jq is optional and only widens coverage.
+          set +e
+          if [[ -n ${TEST_IMAGE} ]]; then
+            docker run --rm -v "${WORKSPACE_DIR}:/workspace:ro" -w /workspace "${TEST_IMAGE}" \
+              sh -c 'apk add --no-cache bash jq > /dev/null && bash tests/qi_tests.bash' 2>&1 | tee "${test_log}"
+          else
+            bash tests/qi_tests.bash 2>&1 | tee "${test_log}"
+          fi
+          test_rc="${PIPESTATUS[0]}"
+          set -e
+
+          passed_count="$(grep -c '^  \[ ok \] ' "${test_log}" || true)"
+          failed_count="$(grep -c '^  \[FAIL\] ' "${test_log}" || true)"
+          skipped_count="$(grep -c '^  \[SKIP\] ' "${test_log}" || true)"
+
+          {
+            if [[ ${test_rc} -eq 0 ]]; then
+              printf '### qi.bash Tests (%s) — Passed\n\n' "${TEST_NAME}"
+            else
+              printf '### qi.bash Tests (%s) — Failed\n\n' "${TEST_NAME}"
+            fi
+
+            printf '| Passed | Failed | Skipped | Exit Code |\n'
+            printf '| :---: | :---: | :---: | :---: |\n'
+            printf '| %s | %s | %s | `%s` |\n\n' "${passed_count}" "${failed_count}" "${skipped_count}" "${test_rc}"
+
+            if ((skipped_count > 0)); then
+              printf '#### Skipped\n\n```text\n'
+              grep '^  \[SKIP\] ' "${test_log}" || true
+              printf '```\n\n'
+            fi
+
+            printf '<details>\n<summary>Full qi.bash test output</summary>\n\n```text\n'
+            cat "${test_log}"
+            printf '```\n\n</details>\n'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          exit "${test_rc}"
