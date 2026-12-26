@@ -42,6 +42,19 @@ The required permissions for each workflow and job have been configured granular
 They are already configured in the workflows and you should not need to configure any forked repos to use these actions.
 :::
 
+## Runners
+
+The workflows use the default Github hosted runners. Most jobs run on `ubuntu-26.04-arm`, with `ubuntu-26.04` used where an `x86_64` host is needed, such as the Debian builds.
+
+:::tip[Optional - faster build times]
+For faster build times you can use self hosted runners instead of the default Github hosted runners. These can be runners you host on your own hardware or a paid service like <Modal id="depot" label="depot.dev"/> that provides larger runners without you needing to host them.
+:::
+
+To use them in a forked repo change the `runs-on` label of the jobs you want to move.
+
+- The build jobs set their runner through the `runs_on` matrix value in `ci-alpine-build` and `ci-debian-build`.
+- In `ci-debian-build` the same labels are also used by the matrix `exclude` and `include` entries, so change them there too.
+
 ## Workflows
 
 These workflows are using a reusable caller workflow that allows for inputs to be passed to the reusable workflows. This allows for a single workflow to be used to call multiple workflows with different inputs.

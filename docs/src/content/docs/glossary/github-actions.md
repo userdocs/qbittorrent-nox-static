@@ -3,10 +3,16 @@ title: Github Actions
 hide_title: true
 ---
 
-🟦 GitHub Actions makes it easy to automate all your software workflows, now with world-class CI/CD. Build, test, and deploy your code right from GitHub. Make code reviews, branch management, and issue triaging work the way you want.
+🟦 Github Actions is the automation service built into Github. This project uses it to build, test and release the static binaries.
 
 ---
 
-Automate, customize, and execute your software development workflows right in your repository with GitHub Actions. You can discover, create, and share actions to perform any job you'd like, including CI/CD, and combine actions in a completely customized workflow.
+Github Actions runs [workflows](/qbittorrent-nox-static/glossary/github-workflows) in response to events in a repository, such as a push, a schedule or a manual trigger. Each job in a workflow runs on a runner, which is a fresh virtual machine provided by Github or one you host yourself.
 
-https://docs.github.com/en/actions
+A fork of the repository gets its own copy of the workflows, so you can use Github Actions to build and publish your own releases without needing a build host.
+
+This project's [Github Actions](/qbittorrent-nox-static/github-actions) page explains the workflows and how to use them.
+
+The jobs for this project: https://github.com/userdocs/qbittorrent-nox-static/actions
+
+Github Actions docs: https://docs.github.com/en/actions
