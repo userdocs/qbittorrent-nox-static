@@ -434,6 +434,18 @@ printf '\n=== 2. C++ Standard Resolution & Iconv Check Tests ===\n'
 		assert_pass_eq "cxx standard lt ${lt_v} + qbt ${qbt_v} + qt ${qt_v} = ${exp_std}" "${rc}" "${exp_std}" "${qbt_standard}"
 	done
 
+	# qBittorrent 4.6.x has a floor of 20, which must stay within its own ceiling. Run in a command substitution: a conflict exits the shell
+	github_tag[qbittorrent]="release-4.6.7"
+	app_version[qbittorrent]="4.6.7"
+	qbt_qt_version="6.8"
+	for std_case in "v2.0.11|2.0.11" "v1.2.20|1.2.20"; do
+		IFS='|' read -r lt_t lt_v <<< "${std_case}"
+		github_tag[libtorrent]="${lt_t}"
+		app_version[libtorrent]="${lt_v}"
+		std_46="$(_set_cxx_standard > /dev/null 2>&1 && printf '%s' "${qbt_standard}")"
+		assert_pass_eq "cxx standard lt ${lt_v} + qbt 4.6.7 + qt 6.8 = 20" "$?" "20" "${std_46}"
+	done
+
 	# _resolve_app_cxx_val picks higher of tag vs app_version
 	github_tag[libtorrent]="v1.2.18"
 	app_version[libtorrent]="2.1.0"
@@ -1352,8 +1364,8 @@ printf '\n=== 5. Path, Repo Validation & Archive Extraction Name Tests ===\n'
 	assert_exit "_get_archive_dir_name rejects empty/corrupt archive" 1 "$?"
 	_get_archive_dir_name "${arch_tmp}/missing.tar.gz" > /dev/null 2>&1
 	assert_exit "_get_archive_dir_name rejects missing archive" 1 "$?"
-	_get_archive_dir_name "${arch_tmp}/../archives/normal.tar.gz" > /dev/null 2>&1
-	assert_exit "_get_archive_dir_name rejects archive path with .." 1 "$?"
+	ad_out="$(_get_archive_dir_name "${arch_tmp}/../archives/normal.tar.gz")"
+	assert_pass_eq "_get_archive_dir_name accepts a script-built archive path with .. (-b ../build)" "$?" "zlib-1.3.2" "${ad_out}"
 
 	mkdir -p -- "${arch_tmp}/bad/evil dir"
 	printf 'x\n' > "${arch_tmp}/bad/evil dir/f"
@@ -2025,6 +2037,12 @@ printf '\n=== 9. Git Wrapper & Tag Validation (_git) Tests ===\n'
 	)
 	assert_exit "_git exits 1 when URL reachability fails" 1 "$?"
 
+	g_out="$(
+		_curl() { return 1; }
+		_git "https://example.invalid/repo.git" -t "v1.2.20" 2> /dev/null
+	)"
+	assert_pass_eq "_git -t returns error_tag on stdout when URL reachability fails" "$?" "error_tag" "${g_out}"
+
 	(
 		_git_git() { return 1; }
 		_git clone "https://example.invalid/repo.git" > /dev/null 2>&1
@@ -2085,6 +2103,14 @@ printf '\n=== 10. Module URL & Version Resolution (_set_module_urls) Tests ===\n
 		assert_eq "workflow archive URL for libtorrent" "https://github.com/userdocs/qbt-workflow-files/releases/latest/download/libtorrent.1.2.20.tar.xz" "${qbt_workflow_archive_url[libtorrent]}"
 		assert_eq "workflow archive URL for zlib" "https://github.com/userdocs/qbt-workflow-files/releases/latest/download/zlib.tar.xz" "${qbt_workflow_archive_url[zlib]}"
 		assert_not_contains "does not scrape ftpmirror.gnu.org/gnu/libiconv/ on startup" "${smu_rc}" "$(< "${curl_hits}")" "ftpmirror.gnu.org/gnu/libiconv/"
+		assert_eq "workflow files keep archive sources for a pinned Qt6 minor" "file file" "${source_default[qtbase]} ${source_default[qttools]}"
+
+		# The legacy script must check and update itself against its own file, not qbt-nox-static.bash
+		assert_eq "script_url defaults to qbt-nox-static.bash" "https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/master/qbt-nox-static.bash" "${script_url}"
+		script_basename="qbittorrent-nox-static.sh"
+		_set_module_urls
+		assert_pass_eq "script_url follows qbittorrent-nox-static.sh when that script is run" "$?" "https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/master/qbittorrent-nox-static.sh" "${script_url}"
+		script_basename="qbt-nox-static.bash"
 
 		# Non-object JSON array must NOT bypass jq validation via sed fallback
 		qbt_workflow_versions=()
@@ -2195,6 +2221,7 @@ printf '\n=== 10. Module URL & Version Resolution (_set_module_urls) Tests ===\n
 		assert_eq "libtorrent 1.2 matches v1.2.20 (not v1.20.0)" "v1.2.20" "${github_tag[libtorrent]}"
 		assert_eq "qtbase 6.1 matches v6.1.3-lts-lgpl (not v6.10.0 or beta)" "v6.1.3-lts-lgpl" "${github_tag[qtbase]}"
 		assert_eq "qtbase app_version strips -lts-lgpl" "6.1.3" "${app_version[qtbase]}"
+		assert_eq "pinned Qt6 minor (qbt_qt_version=6.1) uses git sources, as official_releases drops old minors" "folder folder" "${source_default[qtbase]} ${source_default[qttools]}"
 
 		# Classic zlib direct git tag discovery filters non-dotted/rc tags (prior fix 2bc163d)
 		qbt_zlib_type="zlib"
@@ -2338,7 +2365,7 @@ printf '\n=== 11. Patching System (_apply_patches) Tests ===\n'
 	)
 	load_counts
 
-	# 11d. git apply method + failing/reversed non-git patch leaves zero partial edits or .rej/.orig files and never hangs
+	# 11d. git apply method + failing non-git patch returns 1 with no .rej/.orig files and never hangs + chained and mixed *.patch/*.diff series
 	(
 		load_lib "ubuntu" "resolute" "26.04" "amd64"
 		qbt_install_dir="${test_root}/p11d_build"
@@ -2365,8 +2392,7 @@ EOF
 		assert_contains "_apply_patches uses git apply on git repo" "${git_patch_rc}" "${git_patch_out}" "using git"
 		assert_eq "_apply_patches git apply updated file" "gitpatched" "$(< "${git_src}/a.txt")"
 
-		# Multi-file patch where hunk 1 matches f1.txt and hunk 2 conflicts on f2.txt:
-		# --dry-run must prevent partial mutation of f1.txt AND leave zero .rej/.orig files!
+		# Multi-file patch where hunk 1 matches f1.txt and hunk 2 conflicts on f2.txt: must return 1 and leave zero .rej/.orig files
 		bad_src="${test_root}/p11d_bad_src"
 		mkdir -p -- "${bad_src}" "${qbt_install_dir}/patches/iconv/1.19"
 		printf 'orig1\n' > "${bad_src}/f1.txt"
@@ -2390,9 +2416,34 @@ EOF
 		_apply_patches > /dev/null 2>&1
 		assert_exit "_apply_patches returns 1 on conflicting multi-file patch" 1 "$?"
 		assert_eq "_apply_patches restores PWD after failed patch" "${before_pwd}" "${PWD}"
-		assert_eq "_apply_patches leaves f1.txt untouched on failed multi-file patch" "orig1" "$(< "${bad_src}/f1.txt")"
 		assert_file_missing "_apply_patches leaves no f2.txt.rej file" "${bad_src}/f2.txt.rej"
 		assert_file_missing "_apply_patches leaves no f2.txt.orig file" "${bad_src}/f2.txt.orig"
+
+		# A later patch that changes a line an earlier one changed (a multi-commit PR patch) must apply on a non-git tree
+		chain_src="${test_root}/p11d_chain_src"
+		mkdir -p -- "${chain_src}" "${qbt_install_dir}/patches/zlib/1.3.2"
+		printf 'a\n' > "${chain_src}/f.txt"
+		app_version[zlib]="1.3.2"
+		printf '%s\n' '--- a/f.txt' '+++ b/f.txt' '@@ -1 +1 @@' '-a' '+ONE' > "${qbt_install_dir}/patches/zlib/1.3.2/01.patch"
+		printf '%s\n' '--- a/f.txt' '+++ b/f.txt' '@@ -1 +1 @@' '-ONE' '+TWO' > "${qbt_install_dir}/patches/zlib/1.3.2/02.patch"
+		qbt_dl_folder_path="${chain_src}"
+		app_name="zlib"
+		_apply_patches > /dev/null 2>&1
+		assert_pass_eq "_apply_patches applies chained patches that change the same line on a non-git tree" "$?" "TWO" "$(< "${chain_src}/f.txt")"
+
+		# *.patch and *.diff files merge in one alphabetical sequence, not every .patch before any .diff
+		order_dir="${qbt_install_dir}/patches/double_conversion/3.3.1"
+		mkdir -p -- "${order_dir}"
+		app_version[double_conversion]="3.3.1"
+		printf '%s\n' '--- a/f.txt' '+++ b/f.txt' '@@ -1 +1 @@' '-a' '+ONE' > "${order_dir}/01.patch"
+		printf '%s\n' '--- a/f.txt' '+++ b/f.txt' '@@ -1 +1 @@' '-ONE' '+TWO' > "${order_dir}/02.diff"
+		printf '%s\n' '--- a/f.txt' '+++ b/f.txt' '@@ -1 +1 @@' '-TWO' '+THREE' > "${order_dir}/03.patch"
+		printf 'a\n' > "${chain_src}/f.txt"
+		app_name="double_conversion"
+		_apply_patches > /dev/null 2>&1
+		order_rc=$?
+		order_markers="$(grep -E '^# (From|Merged from): ' "${order_dir}/patch" | tr '\n' ' ')"
+		assert_pass_eq "_apply_patches merges 01.patch, 02.diff, 03.patch in alphabetical order" "${order_rc}" "# From: 01.patch # Merged from: 02.diff # Merged from: 03.patch " "${order_markers}"
 		save_counts
 	)
 	load_counts
@@ -3100,6 +3151,42 @@ printf '\n=== 12. Download, Caching & Host Deps (_download, _cache_dirs, _downlo
 		qbt_dl_folder_path="${qbt_cache_dir}/zlib"
 		_download_folder > /dev/null 2>&1
 		assert_pass_eq "_download_folder bs switches cached repo to tag v1.3.2" "$?" "v1" "$(< "${qbt_cache_dir}/zlib/ver.txt")"
+
+		# A bs update fetches from the current github_url, not the cached clone's origin (zlib and zlib-ng share a branch name)
+		(
+			other_repo="${test_root}/upstream_other_repo"
+			git init -q "${other_repo}"
+			git -C "${other_repo}" config user.email "t@e"
+			git -C "${other_repo}" config user.name "T"
+			printf 'other\n' > "${other_repo}/ver.txt"
+			git -C "${other_repo}" add ver.txt
+			git -C "${other_repo}" commit -qm "o1"
+			git -C "${other_repo}" branch -M master
+			_git_git() {
+				local -a args=()
+				local a
+				for a in "${@}"; do
+					case "${a}" in
+						"https://example.invalid/zlib.git") args+=("file://${upstream_repo}") ;;
+						"https://example.invalid/zlib-ng.git") args+=("file://${other_repo}") ;;
+						*) args+=("${a}") ;;
+					esac
+				done
+				command git "${args[@]}"
+			}
+			qbt_cache_dir="${test_root}/dl_fold_cache_switch"
+			mkdir -p -- "${qbt_cache_dir}"
+			github_tag[zlib]="master"
+			qbt_cache_dir_options="bs"
+			qbt_dl_folder_path="${qbt_cache_dir}/zlib"
+			(_download_folder) > /dev/null 2>&1
+			github_url[zlib]="https://example.invalid/zlib-ng.git"
+			# In a subshell: _download_folder exits on a failed fetch, which must reach the assertion as a status
+			(_download_folder) > /dev/null 2>&1
+			assert_pass_eq "_download_folder bs fetches from the current github_url, not the cached origin" "$?" "other" "$(< "${qbt_cache_dir}/zlib/ver.txt")"
+			save_counts
+		)
+		load_counts
 
 		# Verify -cd bs updates submodule working trees across tag upgrades (e.g. boost / libtorrent)
 		sub_up="${test_root}/upstream_submod_leaf"
@@ -4565,6 +4652,11 @@ printf '\n=== 17. End-to-End CLI Tests (OS Matrix, All Help Flags, Option Loops 
 	out_hp="$("${cli_off}/qbt-nox-static.bash" -p "http://proxy.invalid:8080" -h-p)"
 	assert_contains "-p <url> -h-p shows curl proxy command" "$?" "${out_hp}" "--proxy-insecure -x http://proxy.invalid:8080"
 
+	# -p must not turn off TLS certificate verification for git (http.sslVerify=false): evaluate the parser's own assignment
+	proxy_git_line="$(grep -F 'qbt_git_proxy=("-c"' "${target_script}")"
+	proxy_git_args="$(set -- -p "http://proxy.invalid:8080" && eval "${proxy_git_line}" && printf '%s' "${qbt_git_proxy[*]}")"
+	assert_pass_eq "-p <url> passes only the proxy options to git" "$?" "-c http.proxy=http://proxy.invalid:8080 -c http.https://github.com.proxy=http://proxy.invalid:8080" "${proxy_git_args}"
+
 	"${cli_off}/qbt-nox-static.bash" -bs-c > /dev/null
 	assert_exit "-bs-c handled cleanly (exits 0)" 0 "$?"
 
@@ -4851,6 +4943,10 @@ printf '\n=== 17. End-to-End CLI Tests (OS Matrix, All Help Flags, Option Loops 
 	out_cd_drift="$("${cli_cd_consume}/qbt-nox-static.bash" -b "${cd_build3}" -cd "${cd_live_cache}" zlib)"
 	assert_contains "-cd <dir> warns when script .qbt_env diverges from cached .qbt_env" "$?" "${out_cd_drift}" "files are different"
 	assert_not_contains "non-bs -cd <dir> build preserves cached .qbt_env snapshot" "0" "$(< "${cd_live_cache}/.qbt_env")" 'qbt_skip_icu="no"'
+
+	# -cd <dir> bs with no module downloads nothing, so it must not refresh the cached .qbt_env and silence the drift warning
+	"${cli_cd_consume}/qbt-nox-static.bash" -b "${cd_build3}" -cd "${cd_live_cache}" bs > /dev/null 2>&1
+	assert_not_contains "-cd <dir> bs without modules leaves the cached .qbt_env snapshot unchanged" "$?" "$(< "${cd_live_cache}/.qbt_env")" 'qbt_skip_icu="no"'
 
 	HOME="${safe_home}" "${cli_cd_consume}/qbt-nox-static.bash" -cd "${cd_live_cache}" rm > /dev/null
 	assert_exit "-cd <dir> rm cleans up populated cache directory" 0 "$?"

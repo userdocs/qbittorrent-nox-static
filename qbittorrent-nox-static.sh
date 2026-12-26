@@ -633,11 +633,11 @@ declare -gA cxx_os_cap=(
 )
 
 # App-specific ceilings: cxx_version_cap["app:threshold_version"]=standard
-# This allows enforcing a hard ceiling for specific app versions (e.g. qbt 4.x supports up to c++17)
+# This allows enforcing a hard ceiling for specific app versions (e.g. qbt 4.5 and older support up to c++17)
 # shellcheck disable=SC2034
 declare -gA cxx_version_cap=(
 	["libtorrent:999.999.999.999"]=23
-	["qbittorrent:4.999.999.999"]=17
+	["qbittorrent:4.5.999"]=17
 	["qbittorrent:999.999.999.999"]=23
 )
 
@@ -1302,7 +1302,12 @@ _git() {
 	fi
 
 	if ! _curl -fIL -- "${git_test_url}" &> /dev/null; then
-		printf '\n%b\n\n' " ${color_yellow}Git test 1: There is an issue with your proxy settings or network connection${color_end}"
+		printf '\n%b\n\n' " ${color_yellow}Git test 1: There is an issue with your proxy settings or network connection${color_end}" >&2
+		# A tag lookup runs in a command substitution, where exit only ends the subshell: return error_tag for _error_tag to catch
+		if [[ ${2} == '-t' ]]; then
+			printf '%s\n' 'error_tag'
+			return 0
+		fi
 		exit 1
 	fi
 
@@ -1839,6 +1844,7 @@ _set_build_directory() {
 _set_module_urls() {
 	# Update check url for the _script_version function
 	script_url="https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/master/qbt-nox-static.bash"
+	[[ ${script_basename} == "qbittorrent-nox-static.sh" ]] && script_url="${script_url%/*}/qbittorrent-nox-static.sh"
 
 	# Only fetch dependency-version.json when workflow files are actually being used
 	if [[ ${qbt_workflow_files} == "yes" ]]; then
@@ -2036,6 +2042,11 @@ _set_module_urls() {
 	source_default[qtbase]="file"
 	source_default[qttools]="file"
 	source_default[qbittorrent]="file"
+	# A pinned Qt6 minor (qbt_qt_version=6.2) is often no longer in official_releases, so use its git tag, as -qtt does
+	if [[ ${qbt_qt_version} =~ ^6\. && ${qbt_workflow_files} != "yes" ]]; then
+		source_default[qtbase]="folder"
+		source_default[qttools]="folder"
+	fi
 	#######################################################################################################################################################
 	#
 	#######################################################################################################################################################
@@ -2231,8 +2242,8 @@ _apply_patches() {
 
 			# Step 3: Merge any *.patch or *.diff files last
 			local additional_patches=() patch_src
-			for patch_src in "${patch_dir}"/*.{patch,diff}; do
-				[[ ! -L ${patch_src} && -f ${patch_src} && -r ${patch_src} && -s ${patch_src} && ${patch_src} != "${patch_file}" ]] && additional_patches+=("${patch_src}")
+			for patch_src in "${patch_dir}"/*; do
+				[[ ${patch_src} == *.@(patch|diff) && ! -L ${patch_src} && -f ${patch_src} && -r ${patch_src} && -s ${patch_src} && ${patch_src} != "${patch_file}" ]] && additional_patches+=("${patch_src}")
 			done
 
 			for patch_src in "${additional_patches[@]}"; do
@@ -2452,7 +2463,8 @@ _apply_patches() {
 				fi
 			else
 				_pushd "${qbt_dl_folder_path}"
-				if patch -p1 --batch --forward --dry-run < "${1}" &> /dev/null && patch -p1 --batch --forward --no-backup-if-mismatch -r - < "${1}"; then
+				# No --dry-run pre-check: it tests every hunk against the unpatched tree, so it rejects a series that changes the same lines twice
+				if patch -p1 --batch --forward --no-backup-if-mismatch -r - < "${1}"; then
 					printf '\n%b\n\n' " ${unicode_green_circle} Patch applied successfully using patch"
 				else
 					printf '\n%b\n\n' " ${unicode_red_circle} Failed to apply patch using patch"
@@ -2645,7 +2657,7 @@ _cache_dirs_qbt_env() {
 			printf '%b\n\n' "     ${text_dim}SHA256:   ${cached_sha256}${color_end}"
 			printf '%b\n\n' "   ${unicode_yellow_light_circle} The cached version tracks dependency versions for cached source files"
 			printf '%b\n' "     When the main .qbt_env changes, cached files may need updating to match new versions"
-			printf '\n%b\n' "   ${unicode_blue_light_circle} Run with ${color_blue_light}-cd ${qbt_cache_dir} bs${color_end} to update the cache with current dependency versions"
+			printf '\n%b\n' "   ${unicode_blue_light_circle} Run with ${color_blue_light}-cd ${qbt_cache_dir} bs <modules|all>${color_end} to update the cache with current dependency versions"
 			printf '\n%b\n\n' "   ${unicode_blue_light_circle} Use ${color_blue_light}diff \"${script_parent_path}/.qbt_env\" \"${qbt_cache_dir}/.qbt_env\"${color_end} to see differences"
 			return 1
 		fi
@@ -2726,10 +2738,10 @@ _download_folder() {
 		_pushd "${qbt_dl_folder_path}"
 
 		if _git_git ls-remote -qh --refs --exit-code -- "${github_url[${app_name}]}" "refs/heads/${github_tag[${app_name}]}" &> /dev/null; then
-			_cmd _git_git fetch --force --no-tags --depth=1 --no-recurse-submodules origin "refs/heads/${github_tag[${app_name}]}"
+			_cmd _git_git fetch --force --no-tags --depth=1 --no-recurse-submodules -- "${github_url[${app_name}]}" "refs/heads/${github_tag[${app_name}]}"
 			_cmd _git_git -c advice.detachedHead=false checkout -f -B "${github_tag[${app_name}]}" FETCH_HEAD
 		elif _git_git ls-remote -qt --refs --exit-code -- "${github_url[${app_name}]}" "refs/tags/${github_tag[${app_name}]}" &> /dev/null; then
-			_cmd _git_git fetch --force --no-tags --depth=1 --no-recurse-submodules origin "refs/tags/${github_tag[${app_name}]}:refs/tags/${github_tag[${app_name}]}"
+			_cmd _git_git fetch --force --no-tags --depth=1 --no-recurse-submodules -- "${github_url[${app_name}]}" "refs/tags/${github_tag[${app_name}]}:refs/tags/${github_tag[${app_name}]}"
 			_cmd _git_git -c advice.detachedHead=false checkout -f "refs/tags/${github_tag[${app_name}]}"
 		else
 			_popd
@@ -2835,11 +2847,6 @@ _resolve_path() {
 _get_archive_dir_name() {
 	local archive_path="${1}"
 	local dir_name
-
-	# Validate input archive path
-	if ! _validate_path "${archive_path}" "file"; then
-		return 1
-	fi
 
 	# Safely extract top-level directory name. The pipeline status is not checked: awk exits after the first entry so tar can be killed by
 	# SIGPIPE (a failure under pipefail) and an empty result already covers corrupt or empty archives.
@@ -3671,7 +3678,7 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 				;;
 			-p | --proxy)
 				if [[ -n ${2} && ${2} != -* ]]; then
-					qbt_git_proxy=("-c" "http.sslVerify=false" "-c" "http.proxy=${2}" "-c" "http.https://github.com.proxy=${2}")
+					qbt_git_proxy=("-c" "http.proxy=${2}" "-c" "http.https://github.com.proxy=${2}")
 					qbt_curl_proxy=("--proxy-insecure" "-x" "${2}")
 					shift 2
 				else
@@ -3735,9 +3742,6 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 	# Functions part 1: Use some of our functions
 	#######################################################################################################################################################
 	_set_default_values "${@}" # see functions
-	if [[ -n ${qbt_cache_dir} && ${qbt_cache_dir_options} == "bs" ]]; then
-		_cache_dirs_qbt_env_copy
-	fi
 	if [[ ${1} == "install" ]]; then
 		local_install_help=false
 		for install_arg in "${@}"; do
@@ -4229,7 +4233,7 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 				printf '\n%b\n' " Additional flags supported: ${color_cyan_light}bs${color_end} - download cache for all activated modules then exit"
 				printf '\n%b\n' " ${unicode_blue_light_circle} Usage example: ${color_blue_light}-cd ~/cache_dir${color_end}"
 				printf '\n%b\n' " ${unicode_blue_light_circle} Usage example: ${color_blue_light}-cd ~/cache_dir rm${color_end}"
-				printf '\n%b\n\n' " ${unicode_blue_light_circle} Usage example: ${color_blue_light}-cd ~/cache_dir bs${color_end}"
+				printf '\n%b\n\n' " ${unicode_blue_light_circle} Usage example: ${color_blue_light}-cd ~/cache_dir bs all${color_end}"
 				exit
 				;;
 			-h-d | --help-debug)
