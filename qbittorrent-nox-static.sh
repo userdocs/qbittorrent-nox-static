@@ -3315,13 +3315,17 @@ _multi_arch() {
 					if [[ -L ${tc_archive} || (-e ${tc_archive} && ! -f ${tc_archive}) ]]; then
 						_error_tag "toolchain" "Refusing to use unsafe toolchain archive path: ${tc_archive}"
 					fi
-					if [[ ${1} == "bootstrap" || ${qbt_cache_dir_options} == "bs" || ! -f ${tc_archive} ]]; then
-						local toolchain_url
-						if [[ -z ${qbt_mcm_tag} ]]; then
-							toolchain_url="https://github.com/${qbt_mcm_url}/releases/latest/download/${qbt_mcm_toolchain_prefix}-${qbt_cross_host}.tar.xz"
-						else
-							toolchain_url="https://github.com/${qbt_mcm_url}/releases/download/${qbt_mcm_tag}/${qbt_mcm_toolchain_prefix}-${qbt_cross_host}.tar.xz"
-						fi
+					local toolchain_url
+					if [[ -z ${qbt_mcm_tag} ]]; then
+						toolchain_url="https://github.com/${qbt_mcm_url}/releases/latest/download/${qbt_mcm_toolchain_prefix}-${qbt_cross_host}.tar.xz"
+					else
+						toolchain_url="https://github.com/${qbt_mcm_url}/releases/download/${qbt_mcm_tag}/${qbt_mcm_toolchain_prefix}-${qbt_cross_host}.tar.xz"
+					fi
+					# The archive name holds only the target, so a .url file beside it records the source: a changed qbt_mcm_url or qbt_mcm_tag downloads again.
+					# An archive with no .url file (placed by hand, or from an older script) is kept as it is.
+					local tc_source=""
+					[[ ! -L "${tc_archive}.url" && -f "${tc_archive}.url" ]] && tc_source="$(< "${tc_archive}.url")"
+					if [[ ${1} == "bootstrap" || ${qbt_cache_dir_options} == "bs" || ! -f ${tc_archive} || (-n ${tc_source} && ${tc_source} != "${toolchain_url}") ]]; then
 						printf '\n%b\n' " ${unicode_blue_light_circle} Downloading ${color_magenta_light}${qbt_cross_host}.tar.gz${color_end} cross toolchain - ${color_cyan_light}${toolchain_url}${color_end}"
 						rm -f -- "${tc_archive}.tmp" # unlink any leftover or planted symlink so curl -o cannot write through it
 						if ! _curl --create-dirs -o "${tc_archive}.tmp" -- "${toolchain_url}" || [[ ! -s "${tc_archive}.tmp" ]]; then
@@ -3329,11 +3333,14 @@ _multi_arch() {
 							_error_tag "toolchain" "Failed to download ${toolchain_url}"
 						fi
 						mv -f -- "${tc_archive}.tmp" "${tc_archive}" || _error_tag "toolchain" "Failed to move downloaded toolchain into place: ${tc_archive}"
+						rm -f -- "${tc_archive}.url" # unlink first so a planted symlink is never written through
+						printf '%s\n' "${toolchain_url}" > "${tc_archive}.url"
+						tc_source="${toolchain_url}"
 					fi
 
 					skip_toolchain_extract="no"
 					if [[ ${1} != "bootstrap" && ${qbt_cache_dir_options} != "bs" && ! -L "${qbt_install_dir}/.active-toolchain-info" && -f "${qbt_install_dir}/.active-toolchain-info" ]]; then
-						if [[ $(< "${qbt_install_dir}/.active-toolchain-info") == "${qbt_cross_host}.tar.gz" ]]; then
+						if [[ $(< "${qbt_install_dir}/.active-toolchain-info") == "${qbt_cross_host}.tar.gz${tc_source:+ ${tc_source}}" ]]; then
 							if "${qbt_mcm_dir}/bin/${qbt_cross_host}-gcc" -v &> /dev/null; then
 								skip_toolchain_extract="yes"
 							fi
@@ -3346,7 +3353,7 @@ _multi_arch() {
 						printf '\n%b\n' " ${unicode_blue_light_circle} Extracting ${color_magenta_light}${qbt_cross_host}.tar.gz${color_end} cross toolchain - ${color_cyan_light}${qbt_cache_dir:-${qbt_install_dir}}/${qbt_cross_host}.tar.gz${color_end}"
 						_cmd tar -xf "${qbt_cache_dir:-${qbt_install_dir}}/${qbt_cross_host}.tar.gz" --strip-components=1 -C "${qbt_install_dir}"
 						[[ -L "${qbt_install_dir}/.active-toolchain-info" ]] && rm -f -- "${qbt_install_dir}/.active-toolchain-info"
-						printf '%s\n' "${qbt_cross_host}.tar.gz" > "${qbt_install_dir}/.active-toolchain-info"
+						printf '%s\n' "${qbt_cross_host}.tar.gz${tc_source:+ ${tc_source}}" > "${qbt_install_dir}/.active-toolchain-info"
 					fi
 
 					_pushd "${qbt_install_dir}/bin"
@@ -4696,14 +4703,15 @@ _libtorrent() {
 			libtorrent_library_filename="libtorrent-rasterbar.a"
 		fi
 
+		# The .pc lists no libboost_system.a (header-only, and not built since Boost 1.89) and carries TORRENT_NO_DEPRECATE to match deprecated-functions=off
 		if [[ ${libtorrent_version_hpp} =~ ^2\. ]]; then
 			lt_version_options=()
-			libtorrent_libs="-l:libboost_system.a -l:${libtorrent_library_filename} -l:libtry_signal.a ${arm_libatomic}"
-			lt_cmake_flags="-DTORRENT_USE_LIBCRYPTO -DTORRENT_USE_OPENSSL -DTORRENT_USE_I2P=1 -DBOOST_ALL_NO_LIB -DBOOST_ASIO_ENABLE_CANCELIO -DBOOST_ASIO_HAS_STD_CHRONO -DBOOST_MULTI_INDEX_DISABLE_SERIALIZATION -DBOOST_SYSTEM_NO_DEPRECATED -DBOOST_SYSTEM_STATIC_LINK=1 -DTORRENT_SSL_PEERS -DBOOST_ASIO_NO_DEPRECATED"
+			libtorrent_libs="-l:${libtorrent_library_filename} -l:libtry_signal.a ${arm_libatomic}"
+			lt_cmake_flags="-DTORRENT_USE_LIBCRYPTO -DTORRENT_USE_OPENSSL -DTORRENT_USE_I2P=1 -DBOOST_ALL_NO_LIB -DBOOST_ASIO_ENABLE_CANCELIO -DBOOST_ASIO_HAS_STD_CHRONO -DBOOST_MULTI_INDEX_DISABLE_SERIALIZATION -DBOOST_SYSTEM_NO_DEPRECATED -DBOOST_SYSTEM_STATIC_LINK=1 -DTORRENT_SSL_PEERS -DBOOST_ASIO_NO_DEPRECATED -DTORRENT_NO_DEPRECATE"
 		else
 			lt_version_options=("iconv=on")
-			libtorrent_libs="-l:libboost_system.a -l:${libtorrent_library_filename} ${arm_libatomic} -l:libiconv.a"
-			lt_cmake_flags="-DTORRENT_USE_LIBCRYPTO -DTORRENT_USE_OPENSSL -DTORRENT_USE_I2P=1 -DBOOST_ALL_NO_LIB -DBOOST_ASIO_ENABLE_CANCELIO -DBOOST_ASIO_HAS_STD_CHRONO -DBOOST_MULTI_INDEX_DISABLE_SERIALIZATION -DBOOST_SYSTEM_NO_DEPRECATED -DBOOST_SYSTEM_STATIC_LINK=1 -DTORRENT_USE_ICONV=1"
+			libtorrent_libs="-l:${libtorrent_library_filename} ${arm_libatomic} -l:libiconv.a"
+			lt_cmake_flags="-DTORRENT_USE_LIBCRYPTO -DTORRENT_USE_OPENSSL -DTORRENT_USE_I2P=1 -DBOOST_ALL_NO_LIB -DBOOST_ASIO_ENABLE_CANCELIO -DBOOST_ASIO_HAS_STD_CHRONO -DBOOST_MULTI_INDEX_DISABLE_SERIALIZATION -DBOOST_SYSTEM_NO_DEPRECATED -DBOOST_SYSTEM_STATIC_LINK=1 -DTORRENT_USE_ICONV=1 -DTORRENT_NO_DEPRECATE"
 		fi
 
 		"${qbt_install_dir}/boost/b2" -j"$(nproc)" \
@@ -4833,8 +4841,8 @@ _qtbase() {
 		QT_MKSPECS
 	fi
 
-	# force qmake to build and link statically against the cross compiler.
-	if [[ ${qbt_build_tool} != "cmake" && -f "mkspecs/linux-g++/qmake.conf" ]]; then
+	# force qmake to build and link statically against the cross compiler, unless -si asked for a dynamically linked libc.
+	if [[ ${qbt_build_tool} != "cmake" && ${qbt_static_ish} != "yes" && -f "mkspecs/linux-g++/qmake.conf" ]]; then
 		sed -i '/load(qt_config)/i QMAKE_LFLAGS = -static --static' "mkspecs/linux-g++/qmake.conf"
 	fi
 	local arm_libatomic=""

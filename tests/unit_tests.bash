@@ -1806,6 +1806,10 @@ EOF
 	load_counts
 
 	# 8c. Alpine toolchain download URL, extraction, symlinks, automatic skip_toolchain_extract reset, bootstrap re-extraction, QBT_MCM_DOCKER=YES
+	# _multi_arch is called directly below and can exit: record a failure first, which the save_counts at the end of this block replaces
+	((failed++))
+	save_counts
+	((failed--))
 	(
 		load_lib "alpine" "alpine" "3.21" "x86_64"
 		qbt_install_dir="${test_root}/alp_tc_build"
@@ -1849,7 +1853,7 @@ EOF
 		ma_rc=$?
 		assert_pass_eq "alpine toolchain latest URL" "${ma_rc}" "https://github.com/userdocs/qbt-musl-cross-make/releases/latest/download/x86_64-aarch64-linux-musl.tar.xz" "${last_tc_url}"
 		assert_eq "alpine toolchain symlink gcc -> aarch64-linux-musl-gcc" "aarch64-linux-musl-gcc" "$(readlink "${qbt_install_dir}/bin/gcc")"
-		assert_eq "alpine toolchain writes .active-toolchain-info" "aarch64-linux-musl.tar.gz" "$(< "${qbt_install_dir}/.active-toolchain-info")"
+		assert_eq "alpine toolchain writes .active-toolchain-info with its source URL" "aarch64-linux-musl.tar.gz https://github.com/userdocs/qbt-musl-cross-make/releases/latest/download/x86_64-aarch64-linux-musl.tar.xz" "$(< "${qbt_install_dir}/.active-toolchain-info")"
 		assert_eq "alpine toolchain fixes multiarch static links" "libatomic.a" "$(readlink "${qbt_install_dir}/aarch64-linux-musl/lib/libatomic.so")"
 
 		# Second run with active toolchain skips re-extract
@@ -1857,6 +1861,21 @@ EOF
 		ma_rc=$?
 		assert_contains "alpine second run reuses extracted toolchain" "${ma_rc}" "$(< "${test_root}/tc_second.out")" "Extracted"
 		assert_eq "skip_toolchain_extract set to yes on second run" "yes" "${skip_toolchain_extract}"
+
+		# A changed qbt_mcm_url without bootstrap downloads and extracts that toolchain instead of reusing the cached one
+		last_tc_url=""
+		qbt_mcm_url="userdocs/musl-cross-make"
+		_multi_arch > /dev/null
+		ma_rc=$?
+		assert_pass_eq "changed qbt_mcm_url downloads that toolchain without bootstrap" "${ma_rc}" "https://github.com/userdocs/musl-cross-make/releases/latest/download/x86_64-aarch64-linux-musl.tar.xz" "${last_tc_url}"
+		assert_eq "changed qbt_mcm_url re-extracts the toolchain" "no" "${skip_toolchain_extract}"
+
+		# An archive with no recorded source (placed by hand, or from an older script) is kept
+		rm -f -- "${qbt_install_dir}/aarch64-linux-musl.tar.gz.url"
+		last_tc_url=""
+		qbt_mcm_url="userdocs/qbt-musl-cross-make"
+		_multi_arch > /dev/null
+		assert_pass_eq "toolchain archive without a recorded source is not downloaded again" "$?" "" "${last_tc_url}"
 
 		# Pinned qbt_mcm_tag + aarch64 host + bootstrap forces BOTH re-download AND re-extraction WITHOUT caller resetting skip_toolchain_extract
 		printf 'updated\n' > "${tc_stage}/aarch64-linux-musl/lib/libupdated.a"
@@ -4284,6 +4303,8 @@ chmod +x \"${qbt_install_dir}/boost/b2\""
 		pc_txt="$(< "${PKG_CONFIG_PATH}/libtorrent-rasterbar.pc")"
 		assert_contains "_libtorrent b2 1.2 pkg-config includes -l:libiconv.a and -l:libatomic.a" "${m_rc}" "${pc_txt}" "-l:libtorrent-rasterbar.a -l:libatomic.a -l:libiconv.a"
 		assert_contains "_libtorrent b2 1.2 pkg-config sets TORRENT_USE_ICONV=1" "${m_rc}" "${pc_txt}" "-DTORRENT_USE_ICONV=1"
+		assert_contains "_libtorrent b2 1.2 pkg-config defines TORRENT_NO_DEPRECATE, as b2 builds with deprecated-functions=off" "${m_rc}" "${pc_txt}" "-DTORRENT_NO_DEPRECATE"
+		assert_not_contains "_libtorrent b2 1.2 pkg-config omits libboost_system.a (not built since Boost 1.89)" "${m_rc}" "${pc_txt}" "libboost_system"
 
 		printf 'constexpr char const* version_str = "2.0.11.0";\n' > "${wdir}/include/libtorrent/version.hpp"
 		make_mock_cmd "${mbin}" "strings" "${mlog}" 0 ""
@@ -4298,6 +4319,8 @@ chmod +x \"${qbt_install_dir}/boost/b2\""
 		assert_contains "_libtorrent b2 2.0 pkg-config falls back to version.hpp Version" "${m_rc}" "${pc2_txt}" "Version: 2.0.11.0"
 		assert_contains "_libtorrent b2 2.0 pkg-config includes -l:libtry_signal.a" "${m_rc}" "${pc2_txt}" "-l:libtry_signal.a"
 		assert_not_contains "_libtorrent b2 2.0 aarch64 omits -l:libatomic.a" "${m_rc}" "${pc2_txt}" "libatomic"
+		assert_contains "_libtorrent b2 2.0 pkg-config defines TORRENT_NO_DEPRECATE, as b2 builds with deprecated-functions=off" "${m_rc}" "${pc2_txt}" "-DTORRENT_NO_DEPRECATE"
+		assert_not_contains "_libtorrent b2 2.0 pkg-config omits libboost_system.a (not built since Boost 1.89)" "${m_rc}" "${pc2_txt}" "libboost_system"
 		save_counts
 	)
 	load_counts
@@ -4374,6 +4397,11 @@ chmod +x \"${qbt_install_dir}/boost/b2\""
 		assert_contains "_qtbase qmake injects -static --static in linux-g++/qmake.conf" "${m_rc}" "$(< "${wdir}/mkspecs/linux-g++/qmake.conf")" "QMAKE_LFLAGS = -static --static"
 		assert_contains "_qtbase qmake patches #  include <limits> into qglobal.h" "${m_rc}" "$(< "${wdir}/src/corelib/global/qglobal.h")" "#  include <limits>"
 		assert_contains "_qtbase qmake passes -icu -no-iconv when qbt_skip_icu=no" "${m_rc}" "$(< "${mlog}")" "-icu -no-iconv"
+
+		# -si (qbt_static_ish=yes) must not force a static libc into the qmake mkspec
+		printf 'load(qt_config)\n' > "${wdir}/mkspecs/linux-g++/qmake.conf"
+		(qbt_static_ish="yes" && cd "${wdir}" && _qtbase > /dev/null)
+		assert_not_contains "_qtbase qmake leaves -static out of linux-g++/qmake.conf when qbt_static_ish=yes" "$?" "$(< "${wdir}/mkspecs/linux-g++/qmake.conf")" "-static"
 
 		(
 			qbt_build_tool="qmake"
@@ -5115,6 +5143,48 @@ printf '\n=== 18. Script Integrity, Sourcing Safety & Contract Regression Tests 
 	sv="${sv#*=\"}"
 	sv="${sv%\"*}"
 	assert_match "script_version is valid X.Y.Z semver" "${sv_rc}" "${sv}" '^[0-9]+\.[0-9]+\.[0-9]+$'
+
+	# 18h. A shipped Qt patch url names the repository of the module directory it sits in (a qttools patch under patches/qtbase aborts the build)
+	misfiled_urls=""
+	qt_urls_checked=0
+	for url_file in "${repo_root}"/patches/*/*/url; do
+		url_repo="$(grep -oE 'p=qt/[a-z0-9]+\.git' "${url_file}" 2> /dev/null | sort -u)"
+		[[ -z ${url_repo} ]] && continue
+		((qt_urls_checked++))
+		url_module="${url_file#"${repo_root}/patches/"}"
+		[[ ${url_repo} == "p=qt/${url_module%%/*}.git" ]] || misfiled_urls+="${url_file#"${repo_root}/"} "
+	done
+	assert_pass_eq "shipped Qt patch url files name their own module repository" "$((qt_urls_checked == 0))" "" "${misfiled_urls}"
+
+	save_counts
+)
+load_counts
+
+printf '\n=== 19. qi.bash SHA-256 Digest Verification Without jq ===\n'
+(
+	# qi.bash is developed and tested upstream; this guards the jq-less digest lookup against a realistic GitHub API response
+	# shellcheck source=/dev/null
+	source "${repo_root}/qi.bash"
+	qi_good="$(printf 'a%.0s' {1..64})"
+	qi_other="$(printf 'b%.0s' {1..64})"
+	qi_user='"login":"github-actions[bot]","id":1,"url":"https://api.github.com/users/github-actions%5Bbot%5D","following_url":"https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}","gists_url":"https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}","events_url":"https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}","type":"Bot"'
+	qi_api="$(printf '{"url":"https://api.github.com/repos/o/r/releases/1","upload_url":"https://uploads.github.com/repos/o/r/releases/1/assets{?name,label}","tag_name":"release-1","author":{%s},"assets":[{"url":"https://api.github.com/repos/o/r/releases/assets/1","name":"aarch64-qbittorrent-nox","uploader":{%s},"size":1,"digest":"sha256:%s","state":"uploaded"},{"url":"https://api.github.com/repos/o/r/releases/assets/2","name":"x86_64-qbittorrent-nox","uploader":{%s},"size":1,"digest":"sha256:%s","state":"uploaded"}],"body":"notes"}' "${qi_user}" "${qi_user}" "${qi_other}" "${qi_user}" "${qi_good}")"
+	# Hide jq and gh so the sed/grep fallback runs, and serve the API response offline
+	command() {
+		[[ ${1} == "-v" && ${2} =~ ^(jq|gh)$ ]] && return 1
+		builtin command "$@"
+	}
+	check_download_tools() { printf '%s' "curl"; }
+	curl() { printf '%s\n' "${qi_api}"; }
+	: > "${test_root}/qi_bin"
+
+	create_sha256() { printf '%s\n' "${qi_good}"; }
+	(verify_binary_integrity "${test_root}/qi_bin" "release-1" "x86_64") > /dev/null 2>&1
+	assert_exit "qi.bash without jq verifies a matching asset digest (returns 0)" 0 "$?"
+
+	create_sha256() { printf '%s\n' "${qi_other}"; }
+	(verify_binary_integrity "${test_root}/qi_bin" "release-1" "x86_64") > /dev/null 2>&1
+	assert_exit "qi.bash without jq refuses a download whose digest belongs to another asset (returns 2)" 2 "$?"
 
 	save_counts
 )
