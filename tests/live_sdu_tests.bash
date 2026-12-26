@@ -633,6 +633,8 @@ companion_urls=(
 	"https://github.com/userdocs/qbt-musl-cross-make/releases/latest/download/x86_64-aarch64-linux-musl.tar.xz"
 	"https://github.com/userdocs/qbt-host-deps/releases/latest/download/x86_64-host-deps.tar.xz"
 	"https://github.com/userdocs/qbt-host-deps/releases/latest/download/aarch64-host-deps.tar.xz"
+	"https://github.com/userdocs/qbt-host-deps/releases/latest/download/x86_64-icu-host-deps.tar.xz"
+	"https://github.com/userdocs/qbt-host-deps/releases/latest/download/aarch64-icu-host-deps.tar.xz"
 )
 for comp_url in "${companion_urls[@]}"; do
 	active_urls["${comp_url}"]=1

@@ -45,7 +45,8 @@ run_unit_tests() {
 	local base_image="${1}" install_command="${2}" tag="qbt-verify:${1//[:.]/-}" host_root
 	host_root="$(pwd -W 2> /dev/null || pwd)"
 	printf 'FROM %s\nRUN %s\n' "${base_image}" "${install_command}" | docker build -q -t "${tag}" - || return 1
-	MSYS_NO_PATHCONV=1 docker run --rm -v "${host_root}:/workspace:ro" -w /workspace "${tag}" bash tests/unit_tests.bash
+	# Not as root: root ignores file modes, which would make the read-only cache tests pass without the code they cover
+	MSYS_NO_PATHCONV=1 docker run --rm --user 1000:1000 -e HOME=/tmp -v "${host_root}:/workspace:ro" -w /workspace "${tag}" bash tests/unit_tests.bash
 }
 
 gate_unit() {

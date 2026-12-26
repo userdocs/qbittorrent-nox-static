@@ -45,10 +45,17 @@ failures_file="${test_root}/failures.log"
 
 save_counts() {
 	printf '%d %d\n' "${passed}" "${failed}" > "${counts_file}"
+	: > "${counts_file}.saved"
 }
 
+# A test subshell that exits early never reaches save_counts: report it, or its assertions would vanish and the suite could still pass
 load_counts() {
 	local p f
+	if [[ ! -f "${counts_file}.saved" ]]; then
+		fail "${BASH_SOURCE[0]##*/}:${BASH_LINENO[0]}" "test subshell exited before save_counts"
+		return
+	fi
+	rm -f -- "${counts_file}.saved"
 	read -r p f < "${counts_file}"
 	passed="${p}"
 	failed="${f}"
@@ -1433,7 +1440,7 @@ printf '\n=== 6. Core Helper Function Tests (_cmd, _post_command, _pushd/_popd, 
 	dir_tee_out="$(printf 'evil\n' | _tee "${test_root}/tee_wd/existing_dir" 2>&1)"
 	assert_fail_contains "_tee refuses directory target" "$?" "${dir_tee_out}" "Refusing to write log"
 	mkdir -p -- "${test_root}/mock_tee_bin"
-	printf '#!/bin/sh\nprintf "TEE_OK"\n' > "${test_root}/mock_tee_bin/tee"
+	printf '#!/bin/sh\ncat > /dev/null\nprintf "TEE_OK"\n' > "${test_root}/mock_tee_bin/tee"
 	chmod +x -- "${test_root}/mock_tee_bin/tee"
 	root_tee_out="$(
 		mkdir() {
@@ -1806,10 +1813,6 @@ EOF
 	load_counts
 
 	# 8c. Alpine toolchain download URL, extraction, symlinks, automatic skip_toolchain_extract reset, bootstrap re-extraction, QBT_MCM_DOCKER=YES
-	# _multi_arch is called directly below and can exit: record a failure first, which the save_counts at the end of this block replaces
-	((failed++))
-	save_counts
-	((failed--))
 	(
 		load_lib "alpine" "alpine" "3.21" "x86_64"
 		qbt_install_dir="${test_root}/alp_tc_build"
@@ -1912,6 +1915,18 @@ EOF
 		else
 			fail "prior toolchain archive" "wiped to 0 bytes"
 		fi
+
+		# A symlink planted at .active-toolchain-info, the archive .tmp or the archive .url is replaced, never written through
+		for tc_link in "${qbt_install_dir}/.active-toolchain-info" "${qbt_install_dir}/aarch64-linux-musl.tar.gz.tmp" "${qbt_install_dir}/aarch64-linux-musl.tar.gz.url"; do
+			printf 'V\n' > "${test_root}/tc_victim_${tc_link##*.}"
+			rm -f -- "${tc_link}"
+			ln -s -- "${test_root}/tc_victim_${tc_link##*.}" "${tc_link}"
+		done
+		_multi_arch bootstrap > /dev/null
+		ma_rc=$?
+		assert_pass_eq "toolchain extract does not write through a symlinked .active-toolchain-info" "${ma_rc}" "V" "$(< "${test_root}/tc_victim_active-toolchain-info")"
+		assert_pass_eq "toolchain download does not write through a symlinked archive .tmp" "${ma_rc}" "V" "$(< "${test_root}/tc_victim_tmp")"
+		assert_pass_eq "toolchain download does not write through a symlinked archive .url" "${ma_rc}" "V" "$(< "${test_root}/tc_victim_url")"
 
 		# Symlinked toolchain archive target refused
 		(
@@ -2019,6 +2034,11 @@ printf '\n=== 9. Git Wrapper & Tag Validation (_git) Tests ===\n'
 	assert_pass_eq "_git -t accepts exact branch" "$?" "master" "${g_out}"
 	g_out="$(_git "git://example.invalid/repo.git" -t "v1.2.20")"
 	assert_pass_eq "_git -t accepts git:// scheme URL" "$?" "v1.2.20" "${g_out}"
+	(
+		_git_git() { printf '%s\n' "$*" > "${test_root}/git_t_args"; }
+		_git "https://example.invalid/repo.git" -t "v1.2.20" > /dev/null
+	)
+	assert_pass_eq "_git -t ends the ls-remote options with -- before the URL" "$?" "ls-remote -qht --refs --exit-code -- https://example.invalid/repo.git refs/heads/v1.2.20 refs/tags/v1.2.20" "$(< "${test_root}/git_t_args")"
 
 	for bad_ref in \
 		"" \
@@ -2501,6 +2521,8 @@ EOF
 						want_code=true
 					elif [[ ${!i} == https://* ]]; then
 						url="${!i}"
+					elif [[ ${!i} == file://* ]]; then
+						: > "${test_root}/p11e_${mode}_file_url_fetched"
 					fi
 					((i++))
 				done
@@ -2509,6 +2531,7 @@ EOF
 						cat > "${out}" << 'JSON'
 [
   {"name": "../evil.patch", "type": "file", "download_url": "https://raw.githubusercontent.com/owner1/repo1/main/evil"},
+  {"name": "local.diff", "type": "file", "download_url": "file:///etc/hostname"},
   {"name": "patch", "type": "file", "download_url": "https://raw.githubusercontent.com/owner1/repo1/main/p1"}
 ]
 JSON
@@ -2555,6 +2578,7 @@ DIFF
 			assert_contains "remote patches (${mode}) rejects traversal owner/.. repo" "${rem_rc}" "${rem_out}" "Skipping invalid patch repo format: owner/.."
 			assert_contains "remote patches (${mode}) skips invalid repo format" "${rem_rc}" "${rem_out}" "Skipping invalid patch repo format: bad/repo/extra"
 			assert_eq "remote patches (${mode}) merges multi-repo colliding patches" $'ONE\nTWO' "$(< "${rem_src}/f.txt")"
+			assert_file_missing "remote patches (${mode}) never fetches a download_url that is not http(s)" "${test_root}/p11e_${mode}_file_url_fetched"
 			save_counts
 		)
 		load_counts
@@ -2581,6 +2605,14 @@ DIFF
 		bad_br_rc=$?
 		assert_contains "remote patches rejects invalid branch name" "${bad_br_rc}" "${bad_br_out}" "Invalid branch name detected"
 		assert_eq "invalid branch preserves original Jamfile" "ORIGINAL_JAMFILE" "$(< "${lt_s1}/Jamfile")"
+
+		# Subtest 1b: the Jamfile fallback skips an invalid patch repo before any git query
+		(
+			qbt_patches_url="owner/.."
+			_git_git() { : > "${test_root}/p11f_bad_repo_queried"; }
+			_apply_patches > /dev/null 2>&1
+		)
+		assert_file_missing "Jamfile fallback never queries an invalid patch repo (owner/..)" "${test_root}/p11f_bad_repo_queried"
 
 		# Subtest 2: Empty remote Jamfile preserves original Jamfile
 		rm -rf -- "${qbt_install_dir}/patches"
@@ -4109,6 +4141,12 @@ printf '\n=== 16. Mocked Module Build Configuration & Command Tests (No Compilat
 		qbt_build_tool="qmake"
 		(cd "${wdir}" && _zlib > /dev/null)
 		assert_contains "_zlib zlib-ng qmake configures with --static --zlib-compat" "$?" "$(< "${mlog}")" "configure --prefix=${qbt_install_dir} --static --zlib-compat"
+
+		# A failed build step must stop the module (_post_command)
+		make_mock_cmd "${mbin}" "make" "${mlog}" 1
+		qbt_zlib_type="zlib"
+		(cd "${wdir}" && _zlib > /dev/null 2>&1)
+		assert_exit "_zlib exits 1 when make fails" 1 "$?"
 		save_counts
 	)
 	load_counts
@@ -4601,26 +4639,26 @@ printf '\n=== 17. End-to-End CLI Tests (OS Matrix, All Help Flags, Option Loops 
 	assert_fail_contains "-cd rm exits 1 when rm fails instead of reporting false success" "$?" "${fail_rm_out}" "Failed to remove cache directory"
 
 	# Value-taking option-loop-1 flags reject missing or -* values
+	# These check the guard's own message: the script also exits 1 later in this container for unrelated reasons (missing build dependencies)
 	for loop1_flag in -b --build-directory -cd --cache-directory -p --proxy; do
-		"${cli_dir}/qbt-nox-static.bash" "${loop1_flag}" -d > /dev/null 2>&1
-		assert_exit "${loop1_flag} rejects leading-dash value" 1 "$?"
-		"${cli_dir}/qbt-nox-static.bash" "${loop1_flag}" > /dev/null 2>&1
-		assert_exit "${loop1_flag} rejects missing value" 1 "$?"
+		loop1_needle="You must provide a directory path when using"
+		[[ ${loop1_flag} == -p || ${loop1_flag} == --proxy ]] && loop1_needle="You must provide a proxy URL when using"
+		loop1_out="$("${cli_dir}/qbt-nox-static.bash" "${loop1_flag}" -d 2>&1)"
+		assert_fail_contains "${loop1_flag} rejects leading-dash value" "$?" "${loop1_out}" "${loop1_needle}"
+		loop1_out="$("${cli_dir}/qbt-nox-static.bash" "${loop1_flag}" 2>&1)"
+		assert_fail_contains "${loop1_flag} rejects missing value" "$?" "${loop1_out}" "${loop1_needle}"
 	done
-	"${cli_dir}/qbt-nox-static.bash" -ma bogusarch > /dev/null 2>&1
-	assert_exit "-ma rejects invalid architecture" 1 "$?"
+	ma_bad_out="$("${cli_dir}/qbt-nox-static.bash" -ma bogusarch 2>&1)"
+	assert_fail_contains "-ma rejects invalid architecture" "$?" "${ma_bad_out}" "You must provide a valid arch option when using"
 	"${cli_dir}/qbt-nox-static.bash" --multi-arch > /dev/null 2>&1
 	assert_exit "--multi-arch rejects missing architecture" 1 "$?"
 
 	# -o / -si combined with -ma rejected in BOTH orders
-	"${cli_dir}/qbt-nox-static.bash" -ma aarch64 -o > /dev/null 2>&1
-	assert_exit "-ma aarch64 -o exits 1" 1 "$?"
-	"${cli_dir}/qbt-nox-static.bash" -o -ma aarch64 > /dev/null 2>&1
-	assert_exit "-o -ma aarch64 exits 1" 1 "$?"
-	"${cli_dir}/qbt-nox-static.bash" -ma aarch64 -si > /dev/null 2>&1
-	assert_exit "-ma aarch64 -si exits 1" 1 "$?"
-	"${cli_dir}/qbt-nox-static.bash" -si -ma aarch64 > /dev/null 2>&1
-	assert_exit "-si -ma aarch64 exits 1" 1 "$?"
+	for cross_args in "-ma aarch64 -o" "-o -ma aarch64" "-ma aarch64 -si" "-si -ma aarch64"; do
+		read -ra cross_argv <<< "${cross_args}"
+		cross_out="$("${cli_dir}/qbt-nox-static.bash" "${cross_argv[@]}" 2>&1)"
+		assert_fail_contains "${cross_args} exits 1" "$?" "${cross_out}" "with cross compilation"
+	done
 
 	# Offline install subcommand short-circuits before network/dependency checks
 	inst_cli_build="${test_root}/cli_inst_build"
@@ -4797,10 +4835,10 @@ printf '\n=== 17. End-to-End CLI Tests (OS Matrix, All Help Flags, Option Loops 
 	out_qm="$("${cli_tags}/qbt-nox-static.bash" --qbittorrent-master -sdu)"
 	assert_contains "--qbittorrent-master sets qbittorrent master" "$?" "${out_qm}" "refs/heads/master.tar.gz"
 
-	"${cli_tags}/qbt-nox-static.bash" -c -qtt v5.15.16-lts-lgpl -sdu > /dev/null 2>&1
-	assert_exit "-c -qtt v5.15.16-lts-lgpl rejected as mismatched combo" 1 "$?"
-	"${cli_tags}/qbt-nox-static.bash" -q -qtt v6.8.2 -sdu > /dev/null 2>&1
-	assert_exit "-q -qtt v6.8.2 rejected as mismatched combo" 1 "$?"
+	qtt_combo_out="$("${cli_tags}/qbt-nox-static.bash" -c -qtt v5.15.16-lts-lgpl -sdu 2>&1)"
+	assert_fail_contains "-c -qtt v5.15.16-lts-lgpl rejected as mismatched combo" "$?" "${qtt_combo_out}" "Please use a correct qt and build tool combination"
+	qtt_combo_out="$("${cli_tags}/qbt-nox-static.bash" -q -qtt v6.8.2 -sdu 2>&1)"
+	assert_fail_contains "-q -qtt v6.8.2 rejected as mismatched combo" "$?" "${qtt_combo_out}" "Please use a correct qt and build tool combination"
 	out_qtt6="$("${cli_tags}/qbt-nox-static.bash" -c -qtt v6.8.2 -sdu)"
 	assert_contains "-c -qtt v6.8.2 exits 0 and sets official_releases URL" "$?" "${out_qtt6}" "official_releases/qt/6.8/6.8.2"
 
@@ -5148,13 +5186,17 @@ printf '\n=== 18. Script Integrity, Sourcing Safety & Contract Regression Tests 
 	misfiled_urls=""
 	qt_urls_checked=0
 	for url_file in "${repo_root}"/patches/*/*/url; do
-		url_repo="$(grep -oE 'p=qt/[a-z0-9]+\.git' "${url_file}" 2> /dev/null | sort -u)"
+		url_repo="$(grep -oE '(p=qt/[a-z0-9]+\.git|github\.com/qt/[a-z0-9]+/)' "${url_file}" 2> /dev/null | sed -E 's|.*qt/([a-z0-9]+).*|\1|' | sort -u)"
 		[[ -z ${url_repo} ]] && continue
 		((qt_urls_checked++))
 		url_module="${url_file#"${repo_root}/patches/"}"
-		[[ ${url_repo} == "p=qt/${url_module%%/*}.git" ]] || misfiled_urls+="${url_file#"${repo_root}/"} "
+		[[ ${url_repo} == "${url_module%%/*}" ]] || misfiled_urls+="${url_file#"${repo_root}/"} "
 	done
 	assert_pass_eq "shipped Qt patch url files name their own module repository" "$((qt_urls_checked == 0))" "" "${misfiled_urls}"
+
+	# 18i. qbittorrent-nox-static.sh is qbt-nox-static.bash with only the qbt_legacy_mode default changed (regenerate it with the same sed)
+	twin_diff="$(diff <(sed 's/qbt_legacy_mode:-no}/qbt_legacy_mode:-yes}/' "${target_script}") "${repo_root}/qbittorrent-nox-static.sh" 2>&1 | head -n 6)"
+	assert_eq "qbittorrent-nox-static.sh matches qbt-nox-static.bash apart from the qbt_legacy_mode default" "" "${twin_diff}"
 
 	save_counts
 )
