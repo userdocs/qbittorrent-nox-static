@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: pre-commit-autoupdate
         name: Update pre-commit hooks
-        entry: pwsh -c "pre-commit autoupdate; git add .pre-commit-config.yaml"
+        entry: pwsh -c "pre-commit autoupdate --freeze; git add .pre-commit-config.yaml"
         language: system
         pass_filenames: false
 
@@ -24,7 +24,7 @@ repos:
         require_serial: true
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: check-yaml
       - id: end-of-file-fixer
@@ -35,18 +35,18 @@ repos:
       - id: check-shebang-scripts-are-executable
 
   - repo: https://github.com/woodruffw/zizmor-pre-commit
-    rev: v1.33.1
+    rev: a8821fe59d8acea05adef9c37bbe982230518200  # frozen: v1.34.0
     hooks:
       - id: zizmor
 
   - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.12.0
+    rev: fa7775332effdcc0cc63c567b64307237ac8f875  # frozen: v0.12.0
     hooks:
       - id: shellcheck
         args: ["--severity=warning"] # Optionally only show errors and warnings
 
   - repo: https://github.com/pecigonzalo/pre-commit-shfmt
-    rev: v2.2.0
+    rev: 178a638f03c8d0e19ce610a1235d46fc6854732e  # frozen: v2.2.0
     hooks:
       - id: shell-fmt
         args: ["-d", "-s", "-bn", "-ci", "-sr", "-i", "0"] # -d makes the hook fail on a difference; the rest matches tools/dev/verify.conf.bash
