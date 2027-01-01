@@ -1,5 +1,6 @@
 ---
 title: Patching
+description: How the build script finds, merges and applies patches, and when it does not
 hide_title: true
 ---
 
@@ -26,245 +27,544 @@ import {
     Tabs
 } from "/src/components/global.jsx"
 
-### Patching summary
+The script can patch any module it builds. Before a module is built, it looks for patches that match the exact version of that module and applies them to the source code.
 
-The script supports automatic patching of all modules during build via a three-method priority system:
+You do not need to do anything for a default build: required patches are downloaded automatically. Read on if you want to add your own.
 
-| Priority | Method | Description |
-|----------|--------|-------------|
-| 1 (highest) | Source directory | Files in `patches/{module}/{version}/source/` are copied directly to the build tree, overwriting originals |
-| 2 | Patch files | `patch`, `url`, `*.patch`, and `*.diff` files are merged in alphabetical order and applied via `git apply` or `patch -p1` |
-| 3 (fallback) | Remote patches | Downloaded from a GitHub repo via the GitHub API when local patches are absent |
+:::note
+The default patch repo, `userdocs/qbittorrent-nox-static`, only contains patches needed for a successful build or for security fixes. It has no optional customisations.
+:::
 
-Here is an example local directory structure that the script will use to apply patches to libtorrent `v1.2.19` and qBittorrent `release-5.1.4`:
+## Quick start
+
+To add your own change to qBittorrent `5.3.1`, run these commands from the directory that contains the script:
+
+<Steps>
+1.  Create the patch folders
+
+    ```bash
+    ./qbt.bash -qt release-5.3.1 -bs-p
+    ```
+
+2.  Copy your patch into the folder for that version
+
+    ```bash
+    cp my-change.patch qbt-build/patches/qbittorrent/5.3.1/01-my-change.patch
+    ```
+
+3.  Build
+
+    ```bash
+    ./qbt.bash -qt release-5.3.1 all
+    ```
+</Steps>
+
+:::note[Check the version]
+The script builds the latest release by default. The examples on this page use `-qt release-5.3.1` so that the build matches the `5.3.1` folder. Change both to the version you want.
+:::
+
+:::caution[Local patches replace remote patches]
+They are not added to them. If the default repo already has a patch for your version, see [Keep the default patches](#keep-the-default-patches).
+:::
+
+## How patches are chosen
+
+Each module version has one folder. The script checks it in this order and uses the **first** match:
+
+| Priority | What it finds | What it does |
+|----------|---------------|--------------|
+| 1 | A `source/` folder with files in it | Copies those files over the module's source code. Any patch files beside it are ignored |
+| 2 | A non-empty `patch`, `url`, `Jamfile`, `*.patch` or `*.diff` file | Merges the patch files into one and applies it. Remote patches are not checked |
+| 3 | None of the above | Looks for a matching folder in the [remote patch repo](#remote-patches) |
+
+:::note
+Empty files and symlinks are ignored.
+:::
+
+## Where patches go
+
+Patches go in the build directory, in a folder named after the module and its version:
+
+```
+<build directory>/patches/<module>/<version>/
+```
+
+The default build directory is `qbt-build`, inside the directory you run the script from.
 
 <FileTree>
-- qbt-nox-static.bash
+- qbt.bash
 - qbt-build/
   - patches/
     - libtorrent/
-      - v1.2.19/
-        - patch                    # Primary patch file
-        - url                      # URL to download remote patch
-        - 01.patch                 # Additional patch file
-        - 02.diff                  # Additional diff file
-        - source/                  # Source directory (highest priority)
-          - include/
-          - src/
+      - 2.1.3/
+        - patch a single patch file
     - qbittorrent/
-      - 5.1.4/
-        - patch                    # Primary patch file
-        - url                      # URL to download remote patch
-        - custom.patch             # Additional patch file
-        - source/                  # Source directory (highest priority)
-          - src/
-            - webui/
-              - webui.cpp          # Modified source file
+      - 5.3.1/
+        - url links to patches, one per line
+        - 01-session.patch extra patch files
+        - 02-webui.diff
+    - openssl/
+      - 3.6.1/
+        - source/ replacement files, used instead of patch files
+          - ...
 </FileTree>
 
-:::tip
-Use `./qbt.bash -h-pr` to see patch-related help.
+:::caution[Using a clone?]
+If you cloned the repo, its own `patches/` folder is not read locally unless the build directory is the repo root. See [Use a clone of the repo](#use-a-clone-of-the-repo).
 :::
 
-:::note
-The default remote patch repo `userdocs/qbittorrent-nox-static` contains only patches required for successful builds or security fixes — no optional customisations.
+### Version folder names
+
+The folder name is the git tag without its prefix. It must match exactly: a patch in `5.3.1` is not used when building `5.3.2`.
+
+| Module | Git tag or branch | Folder name |
+|--------|-------------------|-------------|
+| `qbittorrent` | `release-5.3.1` | `5.3.1` |
+| `libtorrent` | `v2.0.12` | `2.0.12` |
+| `libtorrent` | `RC_2_0` | `RC_2_0` |
+| `qtbase`, `qttools` | `v6.11.0` | `6.11.0` |
+| `openssl` | `openssl-3.6.1` | `3.6.1` |
+| `boost` | `boost-1.90.0` | `1.90.0` |
+| `icu` | `release-78.3` | `78.3` |
+| `glibc` | `glibc-2.43` | `2.43` |
+
+:::note[Less obvious names]
+- `zlib-ng` uses the `zlib` folder, named after the zlib version it reports and not its own tag.
+- The `*_host_deps` modules use the folder of their base module. For example, `qtbase_host_deps` uses `qtbase`.
 :::
 
-### Bootstrapping
+### Create the folders
 
-By default the script builds into a subdirectory of the current working directory, so local patches need to be in the right place. Options:
+The simplest way to get the right names is to let the script create the folders:
 
-- **Option 1 (default):** Bootstrap creates the directory structure; copy your patches in afterwards.
-- **Option 2:** Clone the repo and copy patches into the build dir:
+```bash
+./qbt.bash -bs-p
+```
 
-	```bash
-	git clone --depth 1 https://github.com/userdocs/qbittorrent-nox-static.git
-	cd qbittorrent-nox-static
-	mkdir -p qbt-build
-	cp -r patches qbt-build/
-	```
+This creates a folder with an empty `source/` inside it for each module and version in your current configuration. The empty folders do not stop remote patches from being used.
 
-- **Option 3:** Set the build dir to the repo root so the script finds patches automatically:
-
-	```bash
-	export qbt_build_dir="."
-	```
-
-- **Option 4:** Host patches in a remote GitHub repo and point the script at it via the `-pr` switch or `qbt_patches_url` env var.
-
-- **Option 5:** Do nothing — the script falls back to `userdocs/qbittorrent-nox-static` for any required patches.
-
-When bootstrapping the script will create the required directory structure using the current defaults and it will look like this:
+<Details summary="Example folder paths">
+These are examples. Yours will have one version per module.
 
 <Buildinfo id="patchinfo"/>
+</Details>
 
-## Local patching examples
+### Building other versions
 
-### Method 1: Source directory
+If you build a different tag or branch, use the same settings to create the folders and to build. Otherwise the folder will not match the source code.
 
-Copy modified source files directly into the patch directory — no patch file required.
+<Tabs syncKey="settings">
+  <TabItem label="Switches">
 
-:::note
-All examples assume you are in the directory containing `qbt-nox-static.bash`.
-:::
-
-**Step 1:** Bootstrap the patches directory
+Repeat the switches every time you run the script:
 
 ```bash
-./qbt.bash -bs-p
-```
-
-**Step 2:** Clone the target repo at the required version
-
-```bash
-git clone --branch release-5.1.4 --depth 1 https://github.com/qbittorrent/qBittorrent.git
-```
-
-**Step 3:** Copy the source tree into the patch directory
-
-```bash
-cp -r qBittorrent/* qbt-build/patches/qbittorrent/5.1.4/source/
-```
-
-**Step 4:** Edit files directly in the source directory
-
-```bash
-nano qbt-build/patches/qbittorrent/5.1.4/source/src/webui/webui.cpp
-```
-
-**Step 5:** Build
-
-```bash
-./qbt.bash all
-```
-
-The script detects the `source/` directory and copies all files into the build tree, overwriting the originals.
-
-### Method 2: Patch file (git diff)
-
-Use this for targeted changes where creating a patch file is more efficient than copying a full source tree.
-
-**Step 1:** Bootstrap and clone
-
-```bash
-./qbt.bash -bs-p
-git clone --branch release-5.1.4 --depth 1 https://github.com/qbittorrent/qBittorrent.git
-```
-
-**Step 2:** Edit the file(s) you want to modify inside the cloned repo
-
-**Step 3:** Generate the patch with `git diff`
-
-```bash
-cd qBittorrent
-git diff > ../qbt-build/patches/qbittorrent/5.1.4/01-my-changes.patch
-```
-
-All staged and unstaged changes across all modified files are captured in the single patch.
-
-**Step 4:** Build
-
-```bash
-./qbt.bash all
-```
-
-### Method 3: Multiple patch files
-
-Drop multiple `*.patch` / `*.diff` files into the version directory. The script merges them alphabetically into a single patch before applying.
-
-```bash
-# Example: two independent changes applied in order
-git diff -- src/base/bittorrent/session.cpp > qbt-build/patches/qbittorrent/5.1.4/01-session-defaults.patch
-git diff -- src/webui/webui.cpp             > qbt-build/patches/qbittorrent/5.1.4/02-webui-tweaks.patch
-```
-
-### Method 4: URL-based patches
-
-Create a `url` file containing one URL per line. The script downloads each URL and merges them into the final patch.
-
-```bash
-echo "https://github.com/qbittorrent/qBittorrent/pull/18271.patch" > qbt-build/patches/qbittorrent/5.1.4/url
-```
-
-To get a patch URL from a GitHub pull request or commit, append `.patch` to the PR or commit URL:
-
-```
-https://github.com/qbittorrent/qBittorrent/pull/18271.patch
-https://github.com/qbittorrent/qBittorrent/commit/c924904308e806db6e1b321da18c1f91c4e8f8bf.patch
-```
-
-:::caution
-Use PR patches from the same branch you are building against. For `release-5.1.4` that means the `v5_1_x` branch. Check available branches at https://github.com/qbittorrent/qBittorrent/branches
-:::
-
-### Custom tags
-
-Some modules accept alternative tags via switches or env vars. The script uses the defaults if none are set.
-
-```bash
-# Via switches
 ./qbt.bash -qt master -lt RC_2_0 -bs-p
-
-# Via env vars (persist between script invocations)
-export qbt_qbittorrent_tag=master
-export qbt_libtorrent_tag=RC_2_0
+./qbt.bash -qt master -lt RC_2_0 all
 ```
 
-Bootstrap creates version-named directories matching the tags:
+  </TabItem>
+  <TabItem label="Environment variables">
+
+Set them once for your terminal session:
+
+```bash
+export qbt_qbittorrent_tag="master"
+export qbt_libtorrent_tag="RC_2_0"
+
+./qbt.bash -bs-p
+./qbt.bash all
+```
+
+  </TabItem>
+</Tabs>
+
+Both create these folders:
 
 ```
 qbt-build/patches/qbittorrent/master/
 qbt-build/patches/libtorrent/RC_2_0/
 ```
 
-:::caution
-Pass the same tags when building, or the patches won't match the downloaded source. Env vars persist automatically; switches must be repeated.
+## Local patches
 
-```bash
-./qbt.bash -qt master -lt RC_2_0 all
-```
+Choose the method that suits your change:
+
+<CardGrid>
+  <LinkCard title="Patch files" href="#use-patch-files" description="Best for most changes. Save your edits as a .patch or .diff file." />
+  <LinkCard title="Links to patches" href="#use-links-to-patches" description="Use a pull request or commit that is already on GitHub." />
+  <LinkCard title="Whole files" href="#replace-whole-files" description="Overwrite or add complete source files." />
+  <LinkCard title="Default patches" href="#keep-the-default-patches" description="Use your changes together with the ones the project provides." />
+</CardGrid>
+
+### Use patch files
+
+<Steps>
+1.  Create the folders and clone the version you want to change
+
+    ```bash
+    ./qbt.bash -qt release-5.3.1 -bs-p
+    git clone --branch release-5.3.1 --depth 1 https://github.com/qbittorrent/qBittorrent.git
+    ```
+
+2.  Edit the files inside the `qBittorrent` folder
+
+3.  Save your changes as a patch
+
+    ```bash
+    cd qBittorrent
+    git add --all
+    git diff --cached > ../qbt-build/patches/qbittorrent/5.3.1/01-my-change.patch
+    cd ..
+    ```
+
+    `git add --all` makes sure that new files are included. A plain `git diff` leaves out new and staged files.
+
+4.  Build
+
+    ```bash
+    ./qbt.bash -qt release-5.3.1 all
+    ```
+</Steps>
+
+You can add as many `*.patch` and `*.diff` files as you need. Number them to control the order, for example `01-session.patch` and `02-webui.diff`.
+
+:::tip[Leave the name `patch` for the script]
+Use numbered files for your own patches. The script writes the merged result to `patch`, so you can then delete that file at any time without losing your work.
 :::
 
-### Remote GitHub-based patching
+### Use links to patches
 
-Use `-pr` or `qbt_patches_url` to pull patches from a GitHub repository. The script uses the GitHub API to recursively download the full `patches/` directory tree, including `source/` subdirectories.
+Create a file called `url` in the version folder, such as `qbt-build/patches/qbittorrent/5.3.1/url`, with one link per line. Blank lines and lines that start with `#` are ignored.
 
-#### Repository structure
+```text
+# A pull request
+https://github.com/qbittorrent/qBittorrent/pull/<number>.patch
+
+# A single commit
+https://github.com/qbittorrent/qBittorrent/commit/<commit hash>.patch
+```
+
+Links must start with `https://` or `http://`.
+
+:::tip[Getting a link from GitHub]
+Add `.patch` to the end of the address of a pull request or commit. Without it you get a web page, which cannot be applied and stops the build.
+:::
+
+:::caution[Match the patch to your version]
+Pick a pull request made for the branch you are building. For `release-5.3.1` that is `v5_3_x`. You can check the [available branches](https://github.com/qbittorrent/qBittorrent/branches).
+
+The script usually builds from release archives, which can leave out files such as tests. A patch that changes a missing file will fail.
+:::
+
+### Replace whole files
+
+Put complete files in `source/`, using the same paths as the original source code. They are copied over the originals.
+
+<Steps>
+1.  Create the folders and clone the version you want to change
+
+    ```bash
+    ./qbt.bash -qt release-5.3.1 -bs-p
+    git clone --branch release-5.3.1 --depth 1 https://github.com/qbittorrent/qBittorrent.git
+    ```
+
+2.  Copy only the file you want to change
+
+    ```bash
+    mkdir -p qbt-build/patches/qbittorrent/5.3.1/source/src/webui
+    cp qBittorrent/src/webui/webui.cpp qbt-build/patches/qbittorrent/5.3.1/source/src/webui/
+    ```
+
+3.  Edit the copy
+
+    ```bash
+    nano qbt-build/patches/qbittorrent/5.3.1/source/src/webui/webui.cpp
+    ```
+
+4.  Build
+
+    ```bash
+    ./qbt.bash -qt release-5.3.1 all
+    ```
+</Steps>
+
+:::caution[This turns off patch files]
+When `source/` has files in it, every patch file for that version is ignored, including remote ones.
+:::
+
+This method adds and replaces files, but cannot delete them.
+
+### Use a clone of the repo
+
+Clone the repo if you want all of the default patches available locally.
 
 <Tabs>
-  <TabItem value="qbittorrent" label="qbittorrent" default>
+  <TabItem label="Copy the patches">
 
-```
-patches/qbittorrent/master/patch
-patches/qbittorrent/master/url
-patches/qbittorrent/master/01-custom.patch
-patches/qbittorrent/master/source/src/webui/webui.cpp
-patches/qbittorrent/4.5.0/patch
-patches/qbittorrent/4.5.0/source/
+Copy them into the default build directory:
+
+```bash
+git clone --depth 1 https://github.com/userdocs/qbittorrent-nox-static.git
+cd qbittorrent-nox-static
+mkdir -p qbt-build
+cp -r patches qbt-build/
 ```
 
   </TabItem>
-  <TabItem value="libtorrent" label="libtorrent">
+  <TabItem label="Build in the repo root">
 
+Use the root of the repo as the build directory, so that `patches/` is read directly:
+
+```bash
+git clone --depth 1 https://github.com/userdocs/qbittorrent-nox-static.git
+cd qbittorrent-nox-static
+export qbt_build_dir="."
 ```
-patches/libtorrent/RC_2_0/patch
-patches/libtorrent/RC_2_0/source/include/
-patches/libtorrent/RC_1_2/patch
-patches/libtorrent/v1.2.12/url
+
+The script will write merged `patch` files into your clone.
+
+  </TabItem>
+</Tabs>
+
+### Keep the default patches
+
+A local patch hides the remote patches for the same version, and some of those are needed for the build to work. To use both, put the default files beside yours.
+
+First check the [default patches](https://github.com/userdocs/qbittorrent-nox-static/tree/master/patches) for your module and version. If there is a folder, copy its files in. For example, qBittorrent `5.3.1` has a `url` file:
+
+```bash
+curl -sL -o qbt-build/patches/qbittorrent/5.3.1/url \
+	https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/master/patches/qbittorrent/5.3.1/url
+```
+
+If you host your patches on GitHub, you can [list both repos](#use-more-than-one-repo) instead.
+
+## How patch files are merged and applied
+
+The script merges everything into the file called `patch`, in this order:
+
+<Steps>
+1.  The existing `patch` file, if there is one
+2.  Each link in `url`, from top to bottom
+3.  All `*.patch` and `*.diff` files, in alphabetical order
+</Steps>
+
+It adds a comment line before each merged piece, such as `# Merged from: 01-session.patch`. On later builds, anything that already has a comment line is not merged again.
+
+<Details summary="Example of a merged patch file">
+The lines that start with `#` are the ones the script adds.
+
+```diff
+# From: 01-session.patch
+--- a/src/one.cpp
++++ b/src/one.cpp
+@@ -1 +1 @@
+-old line
++new line
+
+# Merged from: 02-webui.diff
+--- a/src/two.cpp
++++ b/src/two.cpp
+@@ -1 +1 @@
+-old line
++new line
+```
+</Details>
+
+The merged file is then applied from the top folder of the source code:
+
+- If the source is a git clone, the script tries `git apply` first and uses `patch -p1` if that check fails.
+- If the source came from an archive, it uses `patch -p1`.
+
+:::note
+Paths in your patch need the usual `a/` and `b/` prefixes, which `git diff` adds by default.
+:::
+
+### Change a patch after a build
+
+:::caution[Edits are not picked up automatically]
+Editing `01-my-change.patch` after a build has no effect on its own, because the old content is already in the merged `patch` file. The same is true if you remove a file or a link.
+:::
+
+Delete the merged file and build again:
+
+```bash
+rm qbt-build/patches/qbittorrent/5.3.1/patch
+./qbt.bash -qt release-5.3.1 all
+```
+
+:::danger
+If you wrote `patch` by hand, do not delete it. Edit it and remove the merged parts instead.
+:::
+
+## Remote patches
+
+When there are no local patches for a module version, the script looks for a matching folder in a GitHub repo.
+
+### Use your own repo
+
+Set the repo with the `-pr` switch or the `qbt_patches_url` environment variable:
+
+<Tabs syncKey="settings">
+  <TabItem label="Switches">
+
+```bash
+./qbt.bash all -pr username/repository
+```
+
+  </TabItem>
+  <TabItem label="Environment variables">
+
+```bash
+export qbt_patches_url="username/repository"
+./qbt.bash all
 ```
 
   </TabItem>
 </Tabs>
 
-#### Usage
+The repo needs to be public and have a `patches` folder at its root. The layout is the same as for local patches:
+
+<FileTree>
+- patches/
+  - libtorrent/
+    - RC_2_0/
+      - patch
+    - 2.0.12/
+      - url
+  - qbittorrent/
+    - 5.3.1/
+      - url
+      - 01-custom.patch
+    - master/
+      - source/
+        - src/
+          - webui/
+            - webui.cpp
+</FileTree>
+
+:::note
+Patches are always read from the repo's default branch. A default branch with a `/` in its name is not supported.
+:::
+
+### Use more than one repo
+
+Your repo replaces the default one. To use both, list them with a space between them:
 
 ```bash
-# Command line
-./qbt.bash all -pr username/repository
-
-# Environment variable
-export qbt_patches_url="username/repository"
-./qbt.bash all
+./qbt.bash all -pr "userdocs/qbittorrent-nox-static username/repository"
 ```
 
+Patches from every repo are combined:
 
+- Links from each `url` file are joined into one.
+- If two repos have a patch file with the same name, the later one is saved with its repo name in front, such as `username_repository_01-custom.patch`.
+- If any repo has a `source/` folder for that version, only the `source/` files are used.
+
+### How the download works
+
+<Steps>
+1.  The script finds the default branch of the repo.
+2.  It uses the GitHub API to list `patches/<module>/<version>` and downloads everything in it, including subfolders.
+3.  It saves the files in your local patch folder, then handles them like local patches.
+</Steps>
+
+:::tip[Use the standard file names]
+If the GitHub API is not available, for example because you reached its rate limit, the script can only try these names: `patch`, `url`, `Jamfile`, `01.patch`, `02.patch`, `01.diff` and `02.diff`. Use these names in your repo if you want the download to work without the API.
+:::
+
+:::danger[Other files are deleted]
+The script empties the local version folder before it downloads remote patches. Files it does not recognise as patches, such as `notes.txt`, are deleted.
+:::
+
+### Get the latest remote patches
+
+Downloaded patches stay in your build directory and count as local patches from then on. Later changes in the remote repo are not picked up.
+
+To download them again, delete the version folder:
+
+```bash
+rm -r qbt-build/patches/qbittorrent/5.3.1
+```
+
+:::danger
+This also deletes any patches of your own in that folder.
+:::
+
+### Turn off remote patches for a version
+
+Add a `url` file that contains only a comment. It counts as a local patch file but applies nothing:
+
+```bash
+mkdir -p qbt-build/patches/qbittorrent/5.3.1
+printf '# no patches\n' > qbt-build/patches/qbittorrent/5.3.1/url
+```
+
+:::note
+Setting `qbt_patches_url` to an empty value does not work, because the script goes back to the default repo.
+:::
+
+## libtorrent Jamfile
+
+You can also replace the libtorrent `Jamfile`. It only affects `qmake` builds, which build libtorrent with `b2`. The default `cmake` build does not use it.
+
+The `Jamfile` is handled separately after patching, and the first match is used:
+
+<Steps>
+1.  The `Jamfile` from the matching upstream branch, such as `RC_2_0`, if `qbt_libtorrent_master_jamfile="yes"`
+2.  `patches/libtorrent/<version>/Jamfile` in your build directory
+3.  `patches/libtorrent/<version>/Jamfile` in the remote patch repo, even if you have other local patches
+</Steps>
+
+If none is found, the original `Jamfile` is kept.
+
+:::caution
+A local `Jamfile` counts as a local patch file, so the remote patches for that version are not used.
+:::
+
+## Troubleshooting
+
+### Check which method was used
+
+The build output shows one of these lines for each module:
+
+| Message | Meaning |
+|---------|---------|
+| `Using source directory method` | Files from `source/` were copied |
+| `Using local patches method` | Local patch files were found, including ones downloaded by an earlier build |
+| `Using remote patches method` | There were no local patches, so the remote repo was checked. This does not mean that a patch was found |
+| `Patch applied successfully using git` or `using patch` | The merged patch was applied |
+| `Failed to apply patch using git` or `using patch` | The patch did not fit the source code, and the build stopped |
+
+### When a build continues without a patch
+
+Some problems do not stop the build. If a change is missing from your build, check the output for these:
+
+| Situation | Result |
+|-----------|--------|
+| There is no folder for the exact version | The module is built without patches |
+| A link in `url` cannot be downloaded | `Failed to download from URL` is shown and that patch is left out. The next build tries it again |
+| A link does not start with `http://` or `https://` | `Skipping unsafe patch URL` is shown and that link is ignored |
+| The patch repo cannot be reached, or its default branch name is not supported | `Invalid branch name detected` is shown and that repo is skipped |
+| You are only filling the cache with `-cd <path> bs` | Patches are not applied until you build |
+
+### Test a patch before building
+
+Check it against a clone of the same version:
+
+```bash
+git clone --branch release-5.3.1 --depth 1 https://github.com/qbittorrent/qBittorrent.git
+git -C qBittorrent apply --check "${PWD}/qbt-build/patches/qbittorrent/5.3.1/01-my-change.patch"
+```
+
+:::tip
+No output means that the patch applies. If you have several patches that change the same lines, check them in order on the same clone, applying each one before you check the next.
+:::
+
+### Get help from the script
+
+```bash
+./qbt.bash -h-pr   # remote patch repos
+./qbt.bash -h-bs-p # creating the patch folders
+```
