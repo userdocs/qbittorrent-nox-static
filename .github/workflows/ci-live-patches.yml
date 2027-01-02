@@ -26,6 +26,7 @@ jobs:
   live-patches:
     name: Shipped patches apply to their upstream source
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:

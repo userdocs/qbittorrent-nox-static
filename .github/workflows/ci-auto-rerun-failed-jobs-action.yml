@@ -18,12 +18,15 @@ on:
 
 run-name: ci auto rerun failed jobs - attempt ${{ inputs.attempts }}
 
+permissions: {}
+
 jobs:
   gh-cli-rerun:
     name: rerun - attempt ${{ inputs.attempts }}
     permissions:
       actions: write
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 240 # watches the rerun until it finishes
     environment: production
     env:
       GH_TOKEN: "${{ secrets.AUTO_RERUN || github.token }}"

@@ -24,6 +24,7 @@ jobs:
   live-sdu:
     name: Live -sdu URL & tag verification
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

@@ -75,9 +75,13 @@ on:
         required: false
         type: string
 
+permissions: {}
+
 jobs:
   setup:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions: {}
     outputs:
       versions: ${{ steps.matrix.outputs.versions }}
     steps:
@@ -97,6 +101,11 @@ jobs:
   build:
     needs: [setup]
     runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write # sign the artifact attestation
+      attestations: write # store the artifact attestation
     strategy:
       fail-fast: false
       matrix:

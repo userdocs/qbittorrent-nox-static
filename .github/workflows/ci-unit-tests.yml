@@ -14,6 +14,7 @@ jobs:
   unit-tests:
     name: Unit tests (Ubuntu)
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -89,6 +90,7 @@ jobs:
   unit-tests-alpine-busybox:
     name: Unit tests (Alpine BusyBox)
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -159,6 +161,7 @@ jobs:
   qi-tests:
     name: qi.bash tests (${{ matrix.name }})
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:

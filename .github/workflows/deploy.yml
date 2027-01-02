@@ -13,9 +13,12 @@ on:
 
 # Allow this job to clone the repo and create a page deployment
 
+permissions: {}
+
 jobs:
   build:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -32,6 +35,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write

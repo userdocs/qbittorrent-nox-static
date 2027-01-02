@@ -8,10 +8,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   sh-checker:
     # x86_64 runner: the action ships amd64 shellcheck/shfmt binaries, which cannot run on the arm runner (it then lints nothing and passes)
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -44,8 +47,9 @@ jobs:
 
   zizmor-checker:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
     permissions:
-      security-events: write
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +59,8 @@ jobs:
       - name: Run zizmor 🌈
         id: zizmor
         uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
+        with:
+          advanced-security: false # the SARIF mode passes even when zizmor reports findings
 
       - name: Write summary
         if: always()
@@ -70,6 +76,7 @@ jobs:
 
   editorconfig-checker:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -79,23 +86,19 @@ jobs:
 
       - name: editorconfig-checker
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          runner_arch: ${{ runner.arch }}
+          # Update the version and the arm64 checksum together
+          EC_VERSION: "v4.1.0"
+          EC_SHA256: "ed84e86445d4880cc6098626b70c70e74348a9ce6831842fdc56f0cf16cd28e9"
         run: |
-          case "${runner_arch}" in
-            X86 | X64)
-              arch="amd64"
-              ;;
-            ARM | ARM64)
-              arch="arm64"
-              ;;
-          esac
+          ec_archive="${RUNNER_TEMP}/editorconfig-checker.tar.gz"
+          curl -fsSL --retry 3 -o "${ec_archive}" "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/${EC_VERSION}/editorconfig-checker-linux-arm64.tar.gz"
+          printf '%s  %s\n' "${EC_SHA256}" "${ec_archive}" | sha256sum --check --strict
+          tar xzf "${ec_archive}" -C "${RUNNER_TEMP}"
 
-          curl -Lo- "https://github.com/editorconfig-checker/editorconfig-checker/releases/latest/download/editorconfig-checker-linux-${arch}.tar.gz" | tar xzf -
           ec_log="$(mktemp)"
           trap 'rm -f -- "${ec_log}"' EXIT
           set +e
-          ./editorconfig-checker --exclude '^(docs/.*|patches/.*)$' | sed 's/\x1b\[[0-9;]*m//g' | tee "${ec_log}"
+          "${RUNNER_TEMP}/editorconfig-checker" -format gcc --exclude '^(docs/.*|patches/.*)$' | sed 's/\x1b\[[0-9;]*m//g' | tee "${ec_log}"
           exit_code="${PIPESTATUS[0]}"
           set -e
           {
@@ -111,4 +114,4 @@ jobs:
               printf 'No formatting issues found.\n'
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
-          # exit "${exit_code}"
+          exit "${exit_code}"

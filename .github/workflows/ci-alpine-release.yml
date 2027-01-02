@@ -19,9 +19,13 @@ on:
         default: true
         type: boolean
 
+permissions: {}
+
 jobs:
   setup:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions: {}
     outputs:
       versions: ${{ steps.matrix.outputs.versions }}
     steps:
@@ -42,8 +46,9 @@ jobs:
   release:
     needs: [setup]
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: write # create the release, its tag and its assets
     strategy:
       fail-fast: false
       matrix:
@@ -61,9 +66,15 @@ jobs:
           persist-credentials: false
 
       - name: Pandoc - Bootstrap
+        env:
+          # This job can write releases, so the binary is pinned and verified. Update the version and the arm64 checksum together.
+          PANDOC_VERSION: "3.15"
+          PANDOC_SHA256: "715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052"
         run: |
-          pandoc_git_tag="$(git ls-remote -q -t --refs https://github.com/jgm/pandoc.git | awk '/tags\/[0-9]/{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | head -n 1)"
-          curl -sLo- "https://github.com/jgm/pandoc/releases/latest/download/pandoc-${pandoc_git_tag}-linux-$(dpkg --print-architecture).tar.gz" | tar xzf - --strip-components 2 -C "$(pwd)" --exclude="share"
+          pandoc_archive="${RUNNER_TEMP}/pandoc.tar.gz"
+          curl -fsSL --retry 3 -o "${pandoc_archive}" "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-arm64.tar.gz"
+          printf '%s  %s\n' "${PANDOC_SHA256}" "${pandoc_archive}" | sha256sum --check --strict
+          tar xzf "${pandoc_archive}" --strip-components 2 -C "$(pwd)" --exclude="share"
 
       - name: Host - Download 1.2 qbittorrent-nox artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -146,7 +157,9 @@ jobs:
               --clobber \
               "${LT_VERSION}"/*-qbittorrent-nox dependency-version.json
           else
+            # Tag the commit that was built: without --target the tag goes to the newest commit of the default branch
             gh release create "${release_tag}" \
+              --target "${GITHUB_SHA}" \
               --title "${release_title}" \
               --notes-file release.md \
               ${RELEASE_FLAGS} \

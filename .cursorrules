@@ -12,9 +12,9 @@
 
 ## Repo-Specific
 - **LTO & Linker**:
-  - `userdocs/musl-cross-make` supports LTO (`-flto`) and `mold`.
-  - **Script**: Use `qbt_linker_mold=yes`.
-  - **Toolchain**: Use `-fuse-ld=mold`.
+	- `userdocs/musl-cross-make` supports LTO (`-flto`) and `mold`.
+	- **Script**: Use `qbt_linker_mold=yes`.
+	- **Toolchain**: Use `-fuse-ld=mold`.
 - **Detection**: `source /etc/os-release`. Alpine `apk --print-arch`, Debian `dpkg --print-architecture`.
 - **Linking**: Use both `-static` and `--static`. Set LDFLAGS at link time.
 

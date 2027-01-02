@@ -115,9 +115,7 @@ jobs:
       group: ci-debian-build
       cancel-in-progress: true
     permissions:
-      id-token: write
       contents: read
-      attestations: write
     uses: $/.github/workflows/ci-debian-build.yml
     with:
       workflow-files: ${{ github.event.inputs.workflow-files == 'true' && 'yes' || 'no' }}
@@ -159,7 +157,7 @@ jobs:
     if: github.event.inputs.release == 'true' && contains(needs.*.result, 'success') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     concurrency:
       group: ci-alpine-release
-      cancel-in-progress: true
+      cancel-in-progress: false # never stop a release that is half published
     permissions:
       contents: write
     uses: $/.github/workflows/ci-alpine-release.yml
@@ -177,6 +175,7 @@ jobs:
     permissions:
       actions: write
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
     environment: production
     env:
       GH_TOKEN: "${{ secrets.AUTO_RERUN || github.token }}"
@@ -206,6 +205,7 @@ jobs:
     needs: [ci-debian-build, ci-alpine-build, ci-alpine-release, ci-auto-rerun-failed-jobs]
     if: always()
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Write workflow summary
