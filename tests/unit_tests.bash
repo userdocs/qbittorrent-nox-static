@@ -2094,6 +2094,7 @@ load_counts
 
 printf '\n=== 10. Module URL & Version Resolution (_set_module_urls) Tests ===\n'
 (
+	# editorconfig-checker-disable
 	mock_wf_json='{
   "glibc": "2.44",
   "zlib": "1.3.2",
@@ -2109,6 +2110,7 @@ printf '\n=== 10. Module URL & Version Resolution (_set_module_urls) Tests ===\n
   "qt6": "6.8.2",
   "qbittorrent": "5.1.0"
 }'
+	# editorconfig-checker-enable
 
 	# 10a. Workflow JSON mode with jq + workflow archive URLs + iconv URL derivation + non-object JSON array rejection
 	(
@@ -2528,6 +2530,7 @@ EOF
 				done
 				case "${url}" in
 					*"api.github.com/repos/owner1/repo1/contents/patches/boost/1.88.0")
+						# editorconfig-checker-disable
 						cat > "${out}" << 'JSON'
 [
   {"name": "../evil.patch", "type": "file", "download_url": "https://raw.githubusercontent.com/owner1/repo1/main/evil"},
@@ -2535,17 +2538,21 @@ EOF
   {"name": "patch", "type": "file", "download_url": "https://raw.githubusercontent.com/owner1/repo1/main/p1"}
 ]
 JSON
+						# editorconfig-checker-enable
 						[[ ${want_code} == true ]] && printf '200'
 						;;
 					*"api.github.com/repos/owner2/repo2/contents/patches/boost/1.88.0")
+						# editorconfig-checker-disable
 						cat > "${out}" << 'JSON'
 [
   {"name": "patch", "type": "file", "download_url": "https://raw.githubusercontent.com/owner2/repo2/main/p2"}
 ]
 JSON
+						# editorconfig-checker-enable
 						[[ ${want_code} == true ]] && printf '200'
 						;;
 					*"owner1/repo1/main/p1")
+						# editorconfig-checker-disable
 						cat > "${out}" << 'DIFF'
 --- a/f.txt
 +++ b/f.txt
@@ -2554,8 +2561,10 @@ JSON
 +ONE
  two
 DIFF
+						# editorconfig-checker-enable
 						;;
 					*"owner2/repo2/main/p2")
+						# editorconfig-checker-disable
 						cat > "${out}" << 'DIFF'
 --- a/f.txt
 +++ b/f.txt
@@ -2564,6 +2573,7 @@ DIFF
 -two
 +TWO
 DIFF
+						# editorconfig-checker-enable
 						;;
 					*)
 						[[ ${want_code} == true ]] && printf '404'
@@ -2832,6 +2842,7 @@ DIFF
 		p_only_src="${test_root}/p_only_src"
 		mkdir -p -- "${p_only_src}" "${qbt_install_dir}/patches/qttools/6.8.2"
 		printf 'line1\nline2\n' > "${p_only_src}/t.txt"
+		# editorconfig-checker-disable
 		cat > "${qbt_install_dir}/patches/qttools/6.8.2/patch" << 'DIFF'
 # Merged from: 01.patch.diff
 --- a/t.txt
@@ -2849,6 +2860,7 @@ DIFF
 -line2
 +LINE2
 DIFF
+		# editorconfig-checker-enable
 		app_version[qttools]="6.8.2"
 		qbt_dl_folder_path="${p_only_src}"
 		app_name="qttools"

@@ -1372,6 +1372,7 @@ test_unit_verify_asset_name_binding() {
 	# - digest BEFORE name on x86_64 (alphabetical JSON key order)
 	# - uploader containing both '[bot]' brackets and a nested "name" field
 	# - body mentioning abc_sha outside .assets
+	# editorconfig-checker-disable
 	cat > "$sb/mock/api.json" << EOF
 {
   "tag_name": "$tag_21",
@@ -1390,6 +1391,7 @@ test_unit_verify_asset_name_binding() {
   "body": "Release notes mentioning sha256:$abc_sha"
 }
 EOF
+	# editorconfig-checker-enable
 	printf 'abc' > "$sb/payload"
 
 	# Without jq: x86_64 must NOT accept aarch64's digest or release body digest

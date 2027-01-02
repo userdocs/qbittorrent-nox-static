@@ -680,6 +680,7 @@ parse_args() {
 		opt="$1"
 		case "$opt" in
 			-h | --help)
+				# editorconfig-checker-disable
 				cat <<- EOF
 
 					Usage: qi.bash [OPTIONS]
@@ -703,6 +704,7 @@ parse_args() {
 					  ./qi.bash -fa armv7      # Force armv7 architecture
 
 				EOF
+				# editorconfig-checker-enable
 				exit 0
 				;;
 			-lt | --libtorrent)
