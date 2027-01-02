@@ -18,13 +18,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Run the sh-checker
         id: sh-checker
-        uses: luizm/action-sh-checker@883217215b11c1fabbf00eb1a9a041f62d74c744 # v0.10.0
+        uses: luizm/action-sh-checker@v0.10.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SHELLCHECK_OPTS: -e SC2034,SC1091 # It is possible to exclude some shellcheck warnings.
@@ -52,13 +52,13 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Run zizmor 🌈
         id: zizmor
-        uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
+        uses: zizmorcore/zizmor-action@v0.10.0
         with:
           advanced-security: false # the SARIF mode passes even when zizmor reports findings
 
@@ -74,13 +74,27 @@ jobs:
             printf '| `zizmor` | `%s` |\n' "${STEP_OUTCOME}"
           } >> "${GITHUB_STEP_SUMMARY}"
 
+  lockfile-checker:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Run "gh actions-lock" and commit .github/workflows/ after any change to a "uses:" line
+      - name: Verify actions.lock
+        uses: github/gh-actions-lock@verify/v0.5.1
+
   editorconfig-checker:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 

@@ -3,5 +3,14 @@
 {
   "extends": [
     "github>userdocs/renovate:default.json"
+  ],
+  // .github/workflows/actions.lock holds the commits, so "uses:" lines keep their version tags
+  "packageRules": [
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "pinDigests": false
+    }
   ]
 }
